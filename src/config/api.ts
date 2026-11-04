@@ -1,0 +1,39 @@
+// Все адреса API в одном месте — соглашение перенесено из EDMS.
+// Префикс /v1, а не /v2: это отдельный сервис со своей нумерацией версий.
+export const API_ROOT = import.meta.env.VITE_API_ROOT || "/api";
+export const API_BASE = `${API_ROOT}/v1`;
+
+export const AUTH = {
+  LOGIN: `${API_BASE}/auth/login`,
+  ME: `${API_BASE}/auth/me`,
+};
+
+export const MEMOS = {
+  CREATE: `${API_BASE}/memos`,
+  INCOMING: `${API_BASE}/memos/incoming`,
+  OUTGOING: `${API_BASE}/memos/outgoing`,
+  DETAIL: (id: number) => `${API_BASE}/memos/${id}`,
+  UPDATE: (id: number) => `${API_BASE}/memos/${id}`,
+  SUBMIT: (id: number) => `${API_BASE}/memos/${id}/submit`,
+  RECALL: (id: number) => `${API_BASE}/memos/${id}/recall`,
+  PDF: (id: number) => `${API_BASE}/memos/${id}/pdf`,
+  ATTACHMENTS: (id: number) => `${API_BASE}/memos/${id}/attachments`,
+  ATTACHMENT: (id: number, attachmentId: number) =>
+    `${API_BASE}/memos/${id}/attachments/${attachmentId}`,
+  DECIDE: (stepId: number) => `${API_BASE}/memos/steps/${stepId}/decide`,
+};
+
+export const ADMIN = {
+  USERS: `${API_BASE}/admin/users`,
+  DEPARTMENTS: `${API_BASE}/admin/departments`,
+  TEMPLATES: `${API_BASE}/admin/templates`,
+};
+
+// Без авторизации: страница подписания по одноразовой ссылке.
+export const PUBLIC = {
+  MEMO: (token: string) => `${API_BASE}/public/sign/${encodeURIComponent(token)}`,
+  DECIDE: (token: string) =>
+    `${API_BASE}/public/sign/${encodeURIComponent(token)}/decide`,
+  ATTACHMENT: (token: string, attachmentId: number) =>
+    `${API_BASE}/public/sign/${encodeURIComponent(token)}/attachments/${attachmentId}`,
+};

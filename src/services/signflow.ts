@@ -1,0 +1,216 @@
+// Типы и вызовы API. Бизнес-логика живёт здесь и в хуках, страницы остаются
+// composition-only — соглашение из docs/STYLE_GUIDE.md EDMS.
+import { ADMIN, AUTH, MEMOS, PUBLIC } from "@/config/api";
+import { api } from "./apiclient";
+
+// ─── типы ────────────────────────────────────────────────────────────────────
+export type MemoStatus =
+  | "draft"
+  | "submitted"
+  | "in_review"
+  | "approved"
+  | "rejected"
+  | "recalled";
+
+export type StepStatus =
+  | "pending"
+  | "active"
+  | "approved"
+  | "rejected"
+  | "not_required"
+  | "expired";
+
+export type GroupPolicy = "all" | "any";
+
+export interface User {
+  id: string;
+  email: string;
+  full_name: string;
+  position?: string | null;
+  department_id?: number | null;
+  role: "author" | "approver" | "admin";
+}
+
+export interface Step {
+  id: number;
+  signer_email: string;
+  signer_name?: string | null;
+  signer_position?: string | null;
+  status: StepStatus;
+  comment?: string | null;
+  decided_at?: string | null;
+}
+
+export interface Group {
+  order_no: number;
+  policy: GroupPolicy;
+  status: "pending" | "active" | "satisfied" | "failed";
+  steps: Step[];
+}
+
+export interface Route {
+  status: "active" | "approved" | "rejected" | "recalled";
+  current_group_no?: number | null;
+  groups: Group[];
+}
+
+export interface Memo {
+  id: number;
+  number?: string | null;
+  title: string;
+  status: MemoStatus;
+  author_id: string;
+  body: Record<string, unknown>;
+  created_at: string;
+  submitted_at?: string | null;
+  completed_at?: string | null;
+}
+
+/** Поле записки вместе с подписью из схемы шаблона — её подставляет сервер. */
+export interface BodyField {
+  name: string;
+  label: string;
+  value: unknown;
+}
+
+export interface MemoDetail extends Memo {
+  route?: Route | null;
+  fields: BodyField[];
+}
+
+export interface Attachment {
+  id: number;
+  file_name: string;
+  size: number;
+  file_hash?: string | null;
+}
+
+export interface TemplateField {
+  name: string;
+  label: string;
+  type: "text" | "textarea" | "date" | "number" | "select";
+  required?: boolean;
+  options?: string[];
+}
+
+export interface Template {
+  id: number;
+  code: string;
+  title: string;
+  body_schema: { fields?: TemplateField[] };
+  default_route?: unknown[] | null;
+  is_active: boolean;
+}
+
+export interface Department {
+  id: number;
+  name: string;
+  head_user_id?: string | null;
+}
+
+export interface SignerSpec {
+  user_id?: string;
+  email?: string;
+  name?: string;
+  position?: string;
+}
+
+export interface LevelSpec {
+  policy: GroupPolicy;
+  signers: SignerSpec[];
+}
+
+export interface PublicMemo {
+  number?: string | null;
+  title: string;
+  body: Record<string, unknown>;
+  author_name: string;
+  created_at: string;
+  signer_name?: string | null;
+  signer_position?: string | null;
+  expires_at?: string | null;
+  attachments: { id: number; file_name: string; size: number }[];
+  fields: BodyField[];
+}
+
+// ─── подписи к состояниям ────────────────────────────────────────────────────
+export const MEMO_STATUS_LABEL: Record<MemoStatus, string> = {
+  draft: "Черновик",
+  submitted: "Отправлена",
+  in_review: "На согласовании",
+  approved: "Согласована",
+  rejected: "Отклонена",
+  recalled: "Отозвана",
+};
+
+export const STEP_STATUS_LABEL: Record<StepStatus, string> = {
+  pending: "Ожидает очереди",
+  active: "Ожидает решения",
+  approved: "Согласовано",
+  rejected: "Отклонено",
+  not_required: "Не требовалось",
+  expired: "Просрочено",
+};
+
+export const POLICY_LABEL: Record<GroupPolicy, string> = {
+  all: "подписывают все",
+  any: "достаточно одного",
+};
+
+// ─── вызовы ──────────────────────────────────────────────────────────────────
+export const authApi = {
+  login: (email: string, password: string) =>
+    api.post<{ access_token: string }>(AUTH.LOGIN, { email, password }).then((r) => r.data),
+  me: () => api.get<User>(AUTH.ME).then((r) => r.data),
+};
+
+export const memoApi = {
+  create: (data: { title: string; template_id?: number | null; body: Record<string, unknown> }) =>
+    api.post<Memo>(MEMOS.CREATE, data).then((r) => r.data),
+
+  update: (id: number, data: { title?: string; body?: Record<string, unknown> }) =>
+    api.put<Memo>(MEMOS.UPDATE(id), data).then((r) => r.data),
+
+  submit: (id: number, route: LevelSpec[]) =>
+    api.post<MemoDetail>(MEMOS.SUBMIT(id), { route }).then((r) => r.data),
+
+  recall: (id: number) => api.post<Memo>(MEMOS.RECALL(id)).then((r) => r.data),
+
+  incoming: () => api.get<Memo[]>(MEMOS.INCOMING).then((r) => r.data),
+  outgoing: () => api.get<Memo[]>(MEMOS.OUTGOING).then((r) => r.data),
+  detail: (id: number) => api.get<MemoDetail>(MEMOS.DETAIL(id)).then((r) => r.data),
+
+  decide: (stepId: number, approve: boolean, comment?: string) =>
+    api.post<MemoDetail>(MEMOS.DECIDE(stepId), { approve, comment }).then((r) => r.data),
+
+  attachments: (id: number) => api.get<Attachment[]>(MEMOS.ATTACHMENTS(id)).then((r) => r.data),
+
+  upload: (id: number, file: File) => {
+    const form = new FormData();
+    form.append("file", file);
+    return api
+      .post<Attachment>(MEMOS.ATTACHMENTS(id), form)
+      .then((r) => r.data);
+  },
+};
+
+export const adminApi = {
+  users: () => api.get<User[]>(ADMIN.USERS).then((r) => r.data),
+  createUser: (data: Record<string, unknown>) =>
+    api.post<User>(ADMIN.USERS, data).then((r) => r.data),
+  departments: () => api.get<Department[]>(ADMIN.DEPARTMENTS).then((r) => r.data),
+  createDepartment: (data: { name: string; head_user_id?: string | null }) =>
+    api.post<Department>(ADMIN.DEPARTMENTS, data).then((r) => r.data),
+  templates: () => api.get<Template[]>(ADMIN.TEMPLATES).then((r) => r.data),
+};
+
+export const publicApi = {
+  memo: (token: string) => api.get<PublicMemo>(PUBLIC.MEMO(token)).then((r) => r.data),
+  decide: (token: string, approve: boolean, comment?: string, signerName?: string) =>
+    api
+      .post<{ decision: string; memo_status: MemoStatus; message: string }>(
+        PUBLIC.DECIDE(token),
+        { approve, comment, signer_name: signerName },
+      )
+      .then((r) => r.data),
+};

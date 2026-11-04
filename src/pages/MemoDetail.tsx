@@ -1,0 +1,236 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { ArrowLeft, Check, Download, Paperclip, Undo2, X } from "lucide-react";
+import { useState } from "react";
+import { Link, useParams } from "react-router-dom";
+
+import { ApprovalTimeline } from "@/components/ApprovalTimeline";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/context/AuthContext";
+import { useToast } from "@/hooks/use-toast";
+import { MEMOS } from "@/config/api";
+import { errorText } from "@/services/apiclient";
+import { MEMO_STATUS_LABEL, memoApi } from "@/services/signflow";
+
+export default function MemoDetail() {
+  const { id } = useParams();
+  const memoId = Number(id);
+  const { user } = useAuth();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+
+  const [comment, setComment] = useState("");
+
+  const memo = useQuery({
+    queryKey: ["memo", memoId],
+    queryFn: () => memoApi.detail(memoId),
+    enabled: Number.isFinite(memoId),
+  });
+
+  const attachments = useQuery({
+    queryKey: ["memo", memoId, "attachments"],
+    queryFn: () => memoApi.attachments(memoId),
+    enabled: Number.isFinite(memoId),
+  });
+
+  const refresh = () => {
+    queryClient.invalidateQueries({ queryKey: ["memo", memoId] });
+    queryClient.invalidateQueries({ queryKey: ["memos"] });
+  };
+
+  const decide = useMutation({
+    mutationFn: ({ stepId, approve }: { stepId: number; approve: boolean }) =>
+      memoApi.decide(stepId, approve, comment.trim() || undefined),
+    onSuccess: (_data, variables) => {
+      setComment("");
+      refresh();
+      toast({
+        title: variables.approve ? "Согласовано" : "Отклонено",
+        description: variables.approve
+          ? "Маршрут продвинулся дальше."
+          : "Автор уведомлён, маршрут остановлен.",
+      });
+    },
+    onError: (err) =>
+      toast({ variant: "destructive", title: "Не удалось", description: errorText(err) }),
+  });
+
+  const recall = useMutation({
+    mutationFn: () => memoApi.recall(memoId),
+    onSuccess: () => {
+      refresh();
+      toast({ title: "Записка отозвана", description: "Все выданные ссылки погашены." });
+    },
+    onError: (err) =>
+      toast({ variant: "destructive", title: "Не удалось отозвать", description: errorText(err) }),
+  });
+
+  if (memo.isLoading) {
+    return <Skeleton className="h-64 w-full" />;
+  }
+
+  if (memo.isError || !memo.data) {
+    return (
+      <Card>
+        <CardContent className="py-10 text-center text-sm text-muted-foreground">
+          {errorText(memo.error, "Служебная записка недоступна")}
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const data = memo.data;
+  const isAuthor = data.author_id === user?.id;
+  const canRecall = isAuthor && ["submitted", "in_review"].includes(data.status);
+
+  // Моё задание — активный шаг, адресованный мне. Решение принимается
+  // здесь только сотрудниками системы; остальные подписывают по ссылке.
+  const myStep = data.route?.groups
+    .flatMap((group) => group.steps)
+    .find(
+      (step) =>
+        step.status === "active" &&
+        (step.signer_email === user?.email || step.signer_name === user?.full_name),
+    );
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button asChild variant="ghost" size="icon">
+          <Link to="/memos">
+            <ArrowLeft className="h-4 w-4" />
+          </Link>
+        </Button>
+        <h1 className="text-xl font-semibold">{data.title}</h1>
+        <Badge variant={data.status === "rejected" ? "destructive" : "secondary"}>
+          {MEMO_STATUS_LABEL[data.status]}
+        </Badge>
+
+        <div className="ml-auto flex gap-2">
+          {data.number && (
+            <Button asChild variant="outline" size="sm">
+              <a href={MEMOS.PDF(memoId)} target="_blank" rel="noreferrer">
+                <Download className="mr-2 h-4 w-4" />
+                PDF
+              </a>
+            </Button>
+          )}
+          {canRecall && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => recall.mutate()}
+              disabled={recall.isPending}
+            >
+              <Undo2 className="mr-2 h-4 w-4" />
+              Отозвать
+            </Button>
+          )}
+        </div>
+      </div>
+
+      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">
+                {data.number ? `№ ${data.number}` : "Черновик, номер не присвоен"}
+              </CardTitle>
+            </CardHeader>
+            <CardContent>
+              {data.fields.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Поля не заполнены.</p>
+              ) : (
+                <dl className="divide-y text-sm">
+                  {data.fields.map((field) => (
+                    <div key={field.name} className="grid grid-cols-[180px_1fr] gap-3 py-2">
+                      <dt className="text-muted-foreground">{field.label}</dt>
+                      <dd>{String(field.value ?? "—")}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </CardContent>
+          </Card>
+
+          {(attachments.data?.length ?? 0) > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Вложения</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-1.5 text-sm">
+                  {attachments.data?.map((file) => (
+                    <li key={file.id}>
+                      <a
+                        href={MEMOS.ATTACHMENT(memoId, file.id)}
+                        className="flex items-center gap-2 text-primary hover:underline"
+                      >
+                        <Paperclip className="h-3.5 w-3.5" />
+                        {file.file_name}
+                        <span className="text-xs text-muted-foreground">
+                          {Math.ceil(file.size / 1024)} КБ
+                        </span>
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+
+          {myStep && (
+            <Card className="border-primary/40">
+              <CardHeader>
+                <CardTitle className="text-base">Ваше решение</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <Textarea
+                  placeholder="Комментарий — обязателен при отклонении"
+                  value={comment}
+                  onChange={(e) => setComment(e.target.value)}
+                />
+                <div className="flex gap-2">
+                  <Button
+                    onClick={() => decide.mutate({ stepId: myStep.id, approve: true })}
+                    disabled={decide.isPending}
+                  >
+                    <Check className="mr-2 h-4 w-4" />
+                    Согласовать
+                  </Button>
+                  <Button
+                    variant="destructive"
+                    onClick={() => decide.mutate({ stepId: myStep.id, approve: false })}
+                    disabled={decide.isPending || !comment.trim()}
+                    title={!comment.trim() ? "Укажите причину отклонения" : undefined}
+                  >
+                    <X className="mr-2 h-4 w-4" />
+                    Отклонить
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        <Card className="h-fit">
+          <CardHeader>
+            <CardTitle className="text-base">Ход согласования</CardTitle>
+          </CardHeader>
+          <CardContent>
+            {data.route ? (
+              <ApprovalTimeline route={data.route} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Маршрут не запущен — записка ещё черновик.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
