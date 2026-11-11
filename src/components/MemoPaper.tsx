@@ -121,10 +121,11 @@ function Line({ value, caption }: { value: string; caption?: string }) {
 function LetterSheet({ document, number }: { document: MemoDocument; number?: string | null }) {
   return (
     <>
-      {/* Справа, как на бланке: кому и от кого. */}
+      {/* Справа, как на бланке: кому и от кого. Шапка бланка — кому, «от»,
+          подписи полей — набрана полужирным; вписанные значения — обычным. */}
       <header className="ml-auto w-full max-w-[19rem] sm:w-[54%]">
         {document.addressee.map((line, index) => (
-          <p key={index} className="break-words">
+          <p key={index} className="break-words font-bold">
             {line}
           </p>
         ))}
@@ -132,14 +133,14 @@ function LetterSheet({ document, number }: { document: MemoDocument; number?: st
         <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1.5">
           {document.sender.map((item, index) => (
             <div key={index} className="contents">
-              <span>{index === 0 ? "от" : ""}</span>
+              <span className="font-bold">{index === 0 ? "от" : ""}</span>
               <Line value={item.value} caption={item.caption} />
             </div>
           ))}
 
           {document.header_fields.map((field) => (
             <div key={field.label} className="contents">
-              <span className="col-span-2 mt-1">{field.label}:</span>
+              <span className="col-span-2 mt-1 font-bold">{field.label}:</span>
               <span />
               <Line value={field.display} />
             </div>
@@ -162,12 +163,12 @@ function LetterSheet({ document, number }: { document: MemoDocument; number?: st
         ))}
       </div>
 
-      {/* Низ бланка: дата слева, подпись справа. */}
-      <div className="mt-[12%] flex flex-wrap items-start justify-between gap-4">
-        <span>{document.date}</span>
+      {/* Низ бланка — справа, как на бумаге: дата, под ней подпись. */}
+      <div className="mt-[12%] ml-auto flex w-[15rem] max-w-full flex-col items-stretch gap-4">
+        <span className="text-right">{document.date}</span>
         {document.stamp ? (
           // Штамп электронной подписи — тот же, что в PDF.
-          <div className="w-[15rem] max-w-full border-2 border-primary text-primary">
+          <div className="border-2 border-primary text-primary">
             <div className="border-b border-primary px-2 py-1 text-center text-[9px] font-bold uppercase leading-tight">
               Документ подписан
               <br />
@@ -182,7 +183,7 @@ function LetterSheet({ document, number }: { document: MemoDocument; number?: st
             </div>
           </div>
         ) : (
-          <div className="w-[15rem] max-w-full border-2 border-dashed border-muted-foreground/40 px-2 py-2 text-center text-[11px] leading-snug text-muted-foreground">
+          <div className="border-2 border-dashed border-muted-foreground/40 px-2 py-2 text-center text-[11px] leading-snug text-muted-foreground">
             Электронная подпись
             <br />
             появится после отправки
