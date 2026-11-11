@@ -180,7 +180,7 @@ function LetterSheet({ document, number }: { document: MemoDocument; number?: st
         <span className="text-right">
           {document.signer}
           <span className="block text-[0.65rem] text-muted-foreground">
-            (подано через SignFlow)
+            (подано через УчетЭДО)
           </span>
         </span>
       </footer>

@@ -20,7 +20,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
           <Link to="/memos" className="flex items-center gap-2 font-semibold">
             <FileText className="h-5 w-5 text-primary" />
-            SignFlow
+            УчетЭДО
           </Link>
 
           <nav className="flex items-center gap-1">

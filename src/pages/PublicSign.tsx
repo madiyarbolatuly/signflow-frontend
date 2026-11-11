@@ -60,7 +60,7 @@ export default function PublicSign() {
       <div className="mx-auto w-full max-w-2xl space-y-4">
         <div className="flex items-center gap-2 font-semibold">
           <FileText className="h-5 w-5 text-primary" />
-          SignFlow
+          УчетЭДО
         </div>
         {children}
       </div>
