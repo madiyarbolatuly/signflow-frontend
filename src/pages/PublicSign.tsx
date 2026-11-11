@@ -118,6 +118,7 @@ export default function PublicSign() {
       {/* Подписант решает по документу, поэтому видит его листом, а не
           списком полей. */}
       <MemoPaper
+        document={data.document}
         number={data.number}
         date={data.submitted_at ?? data.created_at}
         title={data.title}

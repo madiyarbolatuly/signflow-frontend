@@ -76,11 +76,38 @@ export interface BodyField {
   display: string;
 }
 
+/**
+ * Документ по образцу бумажного бланка. Собирает сервер тем же кодом, что
+ * PDF; экран только раскладывает готовое.
+ */
+export interface MemoDocument {
+  kind: "letter";
+  addressee: string[];
+  sender: { value: string; caption: string }[];
+  header_fields: { label: string; display: string }[];
+  doc_title: string;
+  paragraphs: string[];
+  date: string;
+  signer: string;
+}
+
+export interface PreviewField extends BodyField {
+  missing: boolean;
+}
+
+export interface RenderResult {
+  fields: PreviewField[];
+  /** null — у шаблона нет связного текста, документ рисуется таблицей. */
+  document: MemoDocument | null;
+}
+
 export interface MemoDetail extends Memo {
   route?: Route | null;
   fields: BodyField[];
   author_name?: string | null;
   author_position?: string | null;
+  addressee?: string | null;
+  document?: MemoDocument | null;
 }
 
 export interface Attachment {
@@ -96,14 +123,17 @@ export interface TemplateField {
   type: "text" | "textarea" | "date" | "number" | "select";
   required?: boolean;
   options?: string[];
+  /** «header» — поле стоит в шапке бланка (адрес, телефон), а не в тексте. */
+  placement?: "header" | null;
 }
 
 export interface Template {
   id: number;
   code: string;
   title: string;
-  body_schema: { fields?: TemplateField[] };
+  body_schema: { fields?: TemplateField[]; doc_title?: string; addressee?: string[] };
   default_route?: unknown[] | null;
+  text_template?: string | null;
   is_active: boolean;
 }
 
@@ -138,6 +168,7 @@ export interface PublicMemo {
   expires_at?: string | null;
   attachments: { id: number; file_name: string; size: number }[];
   fields: BodyField[];
+  document?: MemoDocument | null;
 }
 
 // ─── подписи к состояниям ────────────────────────────────────────────────────
@@ -172,7 +203,18 @@ export const authApi = {
 };
 
 export const memoApi = {
-  create: (data: { title: string; template_id?: number | null; body: Record<string, unknown> }) =>
+  render: (data: {
+    template_id?: number | null;
+    body: Record<string, unknown>;
+    addressee?: string | null;
+  }) => api.post<RenderResult>(MEMOS.RENDER, data).then((r) => r.data),
+
+  create: (data: {
+    title: string;
+    template_id?: number | null;
+    body: Record<string, unknown>;
+    addressee?: string | null;
+  }) =>
     api.post<Memo>(MEMOS.CREATE, data).then((r) => r.data),
 
   update: (id: number, data: { title?: string; body?: Record<string, unknown> }) =>

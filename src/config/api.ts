@@ -10,6 +10,7 @@ export const AUTH = {
 
 export const MEMOS = {
   CREATE: `${API_BASE}/memos`,
+  RENDER: `${API_BASE}/memos/render`,
   INCOMING: `${API_BASE}/memos/incoming`,
   OUTGOING: `${API_BASE}/memos/outgoing`,
   DETAIL: (id: number) => `${API_BASE}/memos/${id}`,

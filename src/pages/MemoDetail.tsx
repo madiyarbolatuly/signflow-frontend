@@ -137,6 +137,7 @@ export default function MemoDetail() {
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
           <MemoPaper
+            document={data.document}
             number={data.number}
             date={data.submitted_at ?? data.created_at}
             title={data.title}

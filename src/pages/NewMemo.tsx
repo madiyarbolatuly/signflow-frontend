@@ -1,6 +1,6 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Paperclip, Send, X } from "lucide-react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { MemoPaper, type PaperField } from "@/components/MemoPaper";
@@ -19,7 +19,6 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
-import { displayValue } from "@/lib/format";
 import { errorText } from "@/services/apiclient";
 import { adminApi, memoApi, type LevelSpec, type TemplateField } from "@/services/signflow";
 
@@ -34,6 +33,9 @@ export default function NewMemo() {
   const [templateId, setTemplateId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
+  // «Кому» построчно. Подставляется из шаблона, автор может поправить —
+  // например, для заявления в другое юрлицо группы.
+  const [addressee, setAddressee] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [route, setRoute] = useState<LevelSpec[]>([{ policy: "all", signers: [] }]);
   const [busy, setBusy] = useState(false);
@@ -50,26 +52,49 @@ export default function NewMemo() {
     // Заголовок подставляется из шаблона только если автор его не менял —
     // иначе выбор шаблона затирал бы уже написанное.
     if (chosen && !title.trim()) setTitle(chosen.title);
+    setAddressee((chosen?.body_schema?.addressee ?? []).join("\n"));
     setValues({});
   };
+
+  // В тело идёт ровно то, что показал предпросмотр: без пустых полей.
+  const body = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(values)
+          .map(([name, value]) => [name, value.trim()])
+          .filter(([, value]) => value.length > 0),
+      ),
+    [values],
+  );
+
+  // Лист предпросмотра строит сервер — тем же кодом, что PDF. Запрос уходит
+  // через 300 мс после последнего нажатия, а не на каждую букву.
+  const [renderInput, setRenderInput] = useState({ templateId, body, addressee });
+  useEffect(() => {
+    const timer = setTimeout(() => setRenderInput({ templateId, body, addressee }), 300);
+    return () => clearTimeout(timer);
+  }, [templateId, body, addressee]);
+
+  const preview = useQuery({
+    queryKey: ["render", renderInput],
+    queryFn: () =>
+      memoApi.render({
+        template_id: renderInput.templateId ? Number(renderInput.templateId) : null,
+        body: renderInput.body,
+        addressee: renderInput.addressee.trim() || null,
+      }),
+    // Пока считается новый вариант, на листе остаётся предыдущий, а не
+    // пустое место: лист не должен мигать при каждом нажатии.
+    placeholderData: keepPreviousData,
+  });
+
+  const isLetter = Boolean(template?.text_template);
 
   const missingRequired = fields
     .filter((f) => f.required && !(values[f.name] || "").trim())
     .map((f) => f.label);
 
-  // Что попадёт в документ. Пустые необязательные поля в записку не идут
-  // вовсе — строка «Основание: —» в документе только мешает; пустое
-  // обязательное показывается как незаполненное, чтобы его было видно на
-  // листе, а не только в подсказке под формой.
-  const filled = (name: string) => (values[name] || "").trim().length > 0;
-  const previewFields: PaperField[] = fields
-    .filter((f) => filled(f.name) || f.required)
-    .map((f) => ({
-      name: f.name,
-      label: f.label,
-      display: displayValue(values[f.name], f.type),
-      missing: !filled(f.name),
-    }));
+  const previewFields: PaperField[] = preview.data?.fields ?? [];
 
   const emptyLevels = route.some((level) => level.signers.length === 0);
   const canSubmit =
@@ -81,12 +106,8 @@ export default function NewMemo() {
       const memo = await memoApi.create({
         title: title.trim(),
         template_id: template ? template.id : null,
-        // В тело идёт ровно то, что показал предпросмотр: без пустых полей.
-        body: Object.fromEntries(
-          Object.entries(values)
-            .map(([name, value]) => [name, value.trim()])
-            .filter(([, value]) => value.length > 0),
-        ),
+        body,
+        addressee: isLetter ? addressee.trim() || null : null,
       });
 
       // Вложения прикрепляются к черновику: после запуска маршрута состав
@@ -116,7 +137,7 @@ export default function NewMemo() {
 
   return (
     <div className="space-y-5">
-      <h1 className="text-2xl font-semibold">Новая служебная записка</h1>
+      <h1 className="text-2xl font-semibold">Новый документ</h1>
 
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div className="space-y-5">
@@ -142,9 +163,24 @@ export default function NewMemo() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="title">Тема</Label>
+                <Label htmlFor="title">{isLetter ? "Название в списке документов" : "Тема"}</Label>
                 <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
               </div>
+
+              {isLetter && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="addressee">Кому</Label>
+                  <Textarea
+                    id="addressee"
+                    rows={3}
+                    value={addressee}
+                    onChange={(e) => setAddressee(e.target.value)}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Как на бланке, по строкам. Поменяйте, если заявление в другое юрлицо.
+                  </p>
+                </div>
+              )}
 
               {fields.map((field) => (
                 <div key={field.name} className="space-y-1.5">
@@ -238,6 +274,7 @@ export default function NewMemo() {
             Предпросмотр документа
           </p>
           <MemoPaper
+            document={preview.data?.document}
             date={new Date()}
             title={title}
             fields={previewFields}
@@ -245,8 +282,8 @@ export default function NewMemo() {
             authorPosition={user?.position}
           />
           <p className="text-xs text-muted-foreground">
-            Так записку увидят согласующие. Лист согласования добавится к документу
-            после решений.
+            Так документ увидят согласующие и так он будет напечатан в PDF. Лист
+            согласования добавится после решений.
           </p>
         </aside>
       </div>
