@@ -1,5 +1,5 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { Paperclip, Send, X } from "lucide-react";
+import { Paperclip, Send, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
@@ -289,14 +289,24 @@ export default function NewMemo() {
       </div>
 
       {(missingRequired.length > 0 || emptyLevels) && (
-        <div className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-foreground">
-          <span className="font-medium text-foreground">Перед отправкой: </span>
-          {[
-            missingRequired.length > 0 ? `заполните «${missingRequired.join("», «")}»` : null,
-            emptyLevels ? "добавьте согласующих в каждый уровень" : null,
-          ]
-            .filter(Boolean)
-            .join("; ")}
+        // Текст — основным цветом, а не `text-warning-foreground`: тот
+        // рассчитан на сплошную жёлтую заливку и в светлой теме белый, а
+        // здесь фон жёлтый лишь на 10 % — белое на почти белом не читалось.
+        // Предупреждение передают рамка и значок.
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-foreground"
+        >
+          <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+          <p>
+            <span className="font-medium">Перед отправкой: </span>
+            {[
+              missingRequired.length > 0 ? `заполните «${missingRequired.join("», «")}»` : null,
+              emptyLevels ? "добавьте согласующих в каждый уровень" : null,
+            ]
+              .filter(Boolean)
+              .join("; ")}
+          </p>
         </div>
       )}
 
