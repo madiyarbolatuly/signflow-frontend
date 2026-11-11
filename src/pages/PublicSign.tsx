@@ -78,7 +78,7 @@ export default function PublicSign() {
             <XCircle className="h-12 w-12 text-destructive" />
           )}
           <p className="text-lg font-medium">
-            {result.approved ? "Документ согласован" : "Документ отклонён"}
+            {result.approved ? "Вы согласовали документ" : "Вы отклонили документ"}
           </p>
           <p className="max-w-sm text-sm text-muted-foreground">{result.message}</p>
           <p className="text-xs text-muted-foreground">
