@@ -1,9 +1,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, Download, Paperclip, Undo2, X } from "lucide-react";
+import { ArrowLeft, Check, FileText, Paperclip, Undo2, X } from "lucide-react";
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { ApprovalTimeline } from "@/components/ApprovalTimeline";
+import { MemoPaper } from "@/components/MemoPaper";
+import { PdfDialog } from "@/components/PdfDialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +15,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { MEMOS } from "@/config/api";
 import { errorText } from "@/services/apiclient";
+import { downloadFile } from "@/services/download";
 import { MEMO_STATUS_LABEL, memoApi } from "@/services/signflow";
 
 export default function MemoDetail() {
@@ -23,6 +26,7 @@ export default function MemoDetail() {
   const queryClient = useQueryClient();
 
   const [comment, setComment] = useState("");
+  const [pdfOpen, setPdfOpen] = useState(false);
 
   const memo = useQuery({
     queryKey: ["memo", memoId],
@@ -111,11 +115,9 @@ export default function MemoDetail() {
 
         <div className="ml-auto flex gap-2">
           {data.number && (
-            <Button asChild variant="outline" size="sm">
-              <a href={MEMOS.PDF(memoId)} target="_blank" rel="noreferrer">
-                <Download className="mr-2 h-4 w-4" />
-                PDF
-              </a>
+            <Button variant="outline" size="sm" onClick={() => setPdfOpen(true)}>
+              <FileText className="mr-2 h-4 w-4" />
+              Документ PDF
             </Button>
           )}
           {canRecall && (
@@ -134,27 +136,14 @@ export default function MemoDetail() {
 
       <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
         <div className="space-y-5">
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-base">
-                {data.number ? `№ ${data.number}` : "Черновик, номер не присвоен"}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              {data.fields.length === 0 ? (
-                <p className="text-sm text-muted-foreground">Поля не заполнены.</p>
-              ) : (
-                <dl className="divide-y text-sm">
-                  {data.fields.map((field) => (
-                    <div key={field.name} className="grid grid-cols-[180px_1fr] gap-3 py-2">
-                      <dt className="text-muted-foreground">{field.label}</dt>
-                      <dd>{String(field.value ?? "—")}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-            </CardContent>
-          </Card>
+          <MemoPaper
+            number={data.number}
+            date={data.submitted_at ?? data.created_at}
+            title={data.title}
+            fields={data.fields}
+            authorName={data.author_name}
+            authorPosition={data.author_position}
+          />
 
           {(attachments.data?.length ?? 0) > 0 && (
             <Card>
@@ -165,16 +154,28 @@ export default function MemoDetail() {
                 <ul className="space-y-1.5 text-sm">
                   {attachments.data?.map((file) => (
                     <li key={file.id}>
-                      <a
-                        href={MEMOS.ATTACHMENT(memoId, file.id)}
-                        className="flex items-center gap-2 text-primary hover:underline"
+                      {/* Кнопка, а не ссылка: файл под авторизацией, и прямой
+                          переход по адресу API вернул бы 401. */}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          downloadFile(MEMOS.ATTACHMENT(memoId, file.id), file.file_name).catch(
+                            (err) =>
+                              toast({
+                                variant: "destructive",
+                                title: "Не удалось скачать",
+                                description: errorText(err),
+                              }),
+                          )
+                        }
+                        className="flex items-center gap-2 text-left text-primary hover:underline"
                       >
-                        <Paperclip className="h-3.5 w-3.5" />
+                        <Paperclip className="h-3.5 w-3.5 shrink-0" />
                         {file.file_name}
                         <span className="text-xs text-muted-foreground">
                           {Math.ceil(file.size / 1024)} КБ
                         </span>
-                      </a>
+                      </button>
                     </li>
                   ))}
                 </ul>
@@ -231,6 +232,14 @@ export default function MemoDetail() {
           </CardContent>
         </Card>
       </div>
+
+      <PdfDialog
+        open={pdfOpen}
+        onOpenChange={setPdfOpen}
+        url={MEMOS.PDF(memoId)}
+        fileName={`sluzhebnaya-zapiska-${data.number ?? memoId}.pdf`}
+        title={data.title}
+      />
     </div>
   );
 }

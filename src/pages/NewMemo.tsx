@@ -3,6 +3,7 @@ import { Paperclip, Send, X } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { MemoPaper, type PaperField } from "@/components/MemoPaper";
 import { RouteBuilder } from "@/components/RouteBuilder";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,13 +17,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { displayValue } from "@/lib/format";
 import { errorText } from "@/services/apiclient";
 import { adminApi, memoApi, type LevelSpec, type TemplateField } from "@/services/signflow";
 
 export default function NewMemo() {
   const navigate = useNavigate();
   const { toast } = useToast();
+  const { user } = useAuth();
 
   const templates = useQuery({ queryKey: ["templates"], queryFn: adminApi.templates });
   const directory = useQuery({ queryKey: ["users"], queryFn: adminApi.users });
@@ -53,6 +57,20 @@ export default function NewMemo() {
     .filter((f) => f.required && !(values[f.name] || "").trim())
     .map((f) => f.label);
 
+  // Что попадёт в документ. Пустые необязательные поля в записку не идут
+  // вовсе — строка «Основание: —» в документе только мешает; пустое
+  // обязательное показывается как незаполненное, чтобы его было видно на
+  // листе, а не только в подсказке под формой.
+  const filled = (name: string) => (values[name] || "").trim().length > 0;
+  const previewFields: PaperField[] = fields
+    .filter((f) => filled(f.name) || f.required)
+    .map((f) => ({
+      name: f.name,
+      label: f.label,
+      display: displayValue(values[f.name], f.type),
+      missing: !filled(f.name),
+    }));
+
   const emptyLevels = route.some((level) => level.signers.length === 0);
   const canSubmit =
     title.trim().length > 0 && route.length > 0 && !emptyLevels && missingRequired.length === 0;
@@ -63,7 +81,12 @@ export default function NewMemo() {
       const memo = await memoApi.create({
         title: title.trim(),
         template_id: template ? template.id : null,
-        body: values,
+        // В тело идёт ровно то, что показал предпросмотр: без пустых полей.
+        body: Object.fromEntries(
+          Object.entries(values)
+            .map(([name, value]) => [name, value.trim()])
+            .filter(([, value]) => value.length > 0),
+        ),
       });
 
       // Вложения прикрепляются к черновику: после запуска маршрута состав
@@ -95,115 +118,138 @@ export default function NewMemo() {
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Новая служебная записка</h1>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Содержание</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="space-y-1.5">
-            <Label>Шаблон</Label>
-            <Select value={templateId} onValueChange={pickTemplate}>
-              <SelectTrigger>
-                <SelectValue placeholder="Выберите шаблон или заполните свободно" />
-              </SelectTrigger>
-              <SelectContent>
-                {(templates.data ?? []).map((t) => (
-                  <SelectItem key={t.id} value={String(t.id)}>
-                    {t.title}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="title">Тема</Label>
-            <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-
-          {fields.map((field) => (
-            <div key={field.name} className="space-y-1.5">
-              <Label htmlFor={field.name}>
-                {field.label}
-                {field.required && <span className="ml-1 text-destructive">*</span>}
-              </Label>
-
-              {field.type === "textarea" ? (
-                <Textarea
-                  id={field.name}
-                  value={values[field.name] || ""}
-                  onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
-                />
-              ) : field.type === "select" ? (
-                <Select
-                  value={values[field.name] || ""}
-                  onValueChange={(v) => setValues((p) => ({ ...p, [field.name]: v }))}
-                >
-                  <SelectTrigger id={field.name}>
-                    <SelectValue placeholder="Выберите значение" />
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Содержание</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-1.5">
+                <Label>Шаблон</Label>
+                <Select value={templateId} onValueChange={pickTemplate}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Выберите шаблон или заполните свободно" />
                   </SelectTrigger>
                   <SelectContent>
-                    {(field.options ?? []).map((option) => (
-                      <SelectItem key={option} value={option}>
-                        {option}
+                    {(templates.data ?? []).map((t) => (
+                      <SelectItem key={t.id} value={String(t.id)}>
+                        {t.title}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
-              ) : (
-                <Input
-                  id={field.name}
-                  type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
-                  value={values[field.name] || ""}
-                  onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
-                />
-              )}
-            </div>
-          ))}
+              </div>
 
-          <div className="space-y-1.5">
-            <Label htmlFor="files">Вложения</Label>
-            <Input
-              id="files"
-              type="file"
-              multiple
-              onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-            />
-            {files.length > 0 && (
-              <ul className="space-y-1 pt-1">
-                {files.map((file, index) => (
-                  <li key={index} className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <Paperclip className="h-3.5 w-3.5" />
-                    <span className="truncate">{file.name}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="h-6 w-6"
-                      onClick={() => setFiles((p) => p.filter((_, i) => i !== index))}
+              <div className="space-y-1.5">
+                <Label htmlFor="title">Тема</Label>
+                <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
+              </div>
+
+              {fields.map((field) => (
+                <div key={field.name} className="space-y-1.5">
+                  <Label htmlFor={field.name}>
+                    {field.label}
+                    {field.required && <span className="ml-1 text-destructive">*</span>}
+                  </Label>
+
+                  {field.type === "textarea" ? (
+                    <Textarea
+                      id={field.name}
+                      value={values[field.name] || ""}
+                      onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
+                    />
+                  ) : field.type === "select" ? (
+                    <Select
+                      value={values[field.name] || ""}
+                      onValueChange={(v) => setValues((p) => ({ ...p, [field.name]: v }))}
                     >
-                      <X className="h-3 w-3" />
-                    </Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        </CardContent>
-      </Card>
+                      <SelectTrigger id={field.name}>
+                        <SelectValue placeholder="Выберите значение" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(field.options ?? []).map((option) => (
+                          <SelectItem key={option} value={option}>
+                            {option}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  ) : (
+                    <Input
+                      id={field.name}
+                      type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+                      value={values[field.name] || ""}
+                      onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
+                    />
+                  )}
+                </div>
+              ))}
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Маршрут согласования</CardTitle>
-          <CardDescription>
-            Уровни проходятся по очереди. Несколько человек на одном уровне получают
-            задание одновременно.
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          <RouteBuilder value={route} onChange={setRoute} directory={directory.data ?? []} />
-        </CardContent>
-      </Card>
+              <div className="space-y-1.5">
+                <Label htmlFor="files">Вложения</Label>
+                <Input
+                  id="files"
+                  type="file"
+                  multiple
+                  onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+                />
+                {files.length > 0 && (
+                  <ul className="space-y-1 pt-1">
+                    {files.map((file, index) => (
+                      <li key={index} className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Paperclip className="h-3.5 w-3.5" />
+                        <span className="truncate">{file.name}</span>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="icon"
+                          className="h-6 w-6"
+                          onClick={() => setFiles((p) => p.filter((_, i) => i !== index))}
+                        >
+                          <X className="h-3 w-3" />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Маршрут согласования</CardTitle>
+              <CardDescription>
+                Уровни проходятся по очереди. Несколько человек на одном уровне получают
+                задание одновременно.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <RouteBuilder value={route} onChange={setRoute} directory={directory.data ?? []} />
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* Лист обновляется по мере ввода. На широком экране он закреплён
+            рядом с формой, на телефоне идёт следом за ней. */}
+        <aside className="space-y-2 lg:sticky lg:top-4">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+            Предпросмотр документа
+          </p>
+          <MemoPaper
+            date={new Date()}
+            title={title}
+            fields={previewFields}
+            authorName={user?.full_name}
+            authorPosition={user?.position}
+          />
+          <p className="text-xs text-muted-foreground">
+            Так записку увидят согласующие. Лист согласования добавится к документу
+            после решений.
+          </p>
+        </aside>
+      </div>
 
       {(missingRequired.length > 0 || emptyLevels) && (
         <div className="rounded-md bg-warning/10 px-3 py-2 text-sm text-warning-foreground">

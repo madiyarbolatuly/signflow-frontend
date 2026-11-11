@@ -70,12 +70,17 @@ export interface Memo {
 export interface BodyField {
   name: string;
   label: string;
+  type?: string | null;
   value: unknown;
+  /** Значение в готовом к показу виде — формирует сервер, тем же кодом, что и PDF. */
+  display: string;
 }
 
 export interface MemoDetail extends Memo {
   route?: Route | null;
   fields: BodyField[];
+  author_name?: string | null;
+  author_position?: string | null;
 }
 
 export interface Attachment {
@@ -125,7 +130,9 @@ export interface PublicMemo {
   title: string;
   body: Record<string, unknown>;
   author_name: string;
+  author_position?: string | null;
   created_at: string;
+  submitted_at?: string | null;
   signer_name?: string | null;
   signer_position?: string | null;
   expires_at?: string | null;

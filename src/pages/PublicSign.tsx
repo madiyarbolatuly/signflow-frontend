@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useParams } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
+import { MemoPaper } from "@/components/MemoPaper";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -114,30 +115,27 @@ export default function PublicSign() {
 
   return shell(
     <>
-      <Card>
-        <CardHeader className="space-y-1">
-          <CardTitle className="text-lg leading-snug">{data.title}</CardTitle>
-          <p className="text-sm text-muted-foreground">
-            {data.number ? `№ ${data.number} · ` : ""}
-            автор: {data.author_name} · от{" "}
-            {new Date(data.created_at).toLocaleDateString("ru-RU")}
-          </p>
-        </CardHeader>
+      {/* Подписант решает по документу, поэтому видит его листом, а не
+          списком полей. */}
+      <MemoPaper
+        number={data.number}
+        date={data.submitted_at ?? data.created_at}
+        title={data.title}
+        fields={data.fields}
+        authorName={data.author_name}
+        authorPosition={data.author_position}
+      />
 
-        <CardContent className="space-y-4">
-          {data.fields.length > 0 && (
-            <dl className="divide-y text-sm">
-              {data.fields.map((field) => (
-                <div
-                  key={field.name}
-                  className="grid gap-0.5 py-2 sm:grid-cols-[180px_1fr] sm:gap-3"
-                >
-                  <dt className="text-muted-foreground">{field.label}</dt>
-                  <dd>{String(field.value ?? "—")}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+      <Card>
+        <CardContent className="space-y-4 pt-6">
+          {/* Обычная ссылка: токен уже в адресе, авторизация не нужна. Сам
+              файл — тот, чей хеш сохранит подпись. */}
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <a href={PUBLIC.PDF(token)} target="_blank" rel="noreferrer">
+              <FileText className="mr-2 h-4 w-4" />
+              Открыть документ (PDF)
+            </a>
+          </Button>
 
           {data.attachments.length > 0 && (
             <div className="space-y-1.5">

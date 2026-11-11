@@ -34,6 +34,7 @@ export const PUBLIC = {
   MEMO: (token: string) => `${API_BASE}/public/sign/${encodeURIComponent(token)}`,
   DECIDE: (token: string) =>
     `${API_BASE}/public/sign/${encodeURIComponent(token)}/decide`,
+  PDF: (token: string) => `${API_BASE}/public/sign/${encodeURIComponent(token)}/pdf`,
   ATTACHMENT: (token: string, attachmentId: number) =>
     `${API_BASE}/public/sign/${encodeURIComponent(token)}/attachments/${attachmentId}`,
 };
