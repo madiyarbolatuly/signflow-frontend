@@ -89,6 +89,8 @@ export interface MemoDocument {
   paragraphs: string[];
   date: string;
   signer: string;
+  /** Штамп электронной подписи автора — есть у отправленного документа. */
+  stamp?: { name: string; at: string; zone: string } | null;
 }
 
 export interface PreviewField extends BodyField {

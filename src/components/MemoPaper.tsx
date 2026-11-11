@@ -21,10 +21,12 @@ const GAP = "________";
  * и страница подписания. Подписант решает по документу, а не по списку
  * полей, поэтому и видеть он должен документ.
  *
- * Содержимое бланка (`document`) целиком собирает сервер тем же кодом, что
- * и PDF; компонент только раскладывает его. Это не рендер PDF: встроенный
- * просмотр PDF на телефонах ненадёжен, а страницу подписания открывают
- * именно с них.
+ * Вёрстка повторяет PDF (`app/services/pdf.py`), а тот — бумажные бланки
+ * компании: Times New Roman, пропорции листа A4, поле слева шире правого,
+ * текст по ширине с абзацным отступом. Содержимое бланка (`document`)
+ * целиком собирает сервер тем же кодом, что и PDF; компонент только
+ * раскладывает его. Это не рендер PDF: встроенный просмотр PDF на телефонах
+ * ненадёжен, а страницу подписания открывают именно с них.
  */
 export function MemoPaper({
   document,
@@ -46,66 +48,36 @@ export function MemoPaper({
   authorPosition?: string | null;
   className?: string;
 }) {
-  const sheet = cn(
-    "rounded-md border bg-card px-5 py-7 font-serif text-card-foreground shadow-sm sm:px-9 sm:py-9",
-    className,
-  );
-
-  if (document?.kind === "letter") {
-    return (
-      <article className={sheet}>
-        <LetterSheet document={document} number={number} />
-      </article>
-    );
-  }
-
-  const dateText = formatDate(date);
-
   return (
-    <article className={sheet}>
-      <header className="text-center">
-        <p className="text-sm font-semibold uppercase tracking-[0.18em]">Служебная записка</p>
-        <p className="mt-1 text-xs text-muted-foreground">
-          {number ? `№ ${number}` : "номер будет присвоен при отправке"}
-          {dateText ? ` · от ${dateText}` : ""}
-        </p>
-      </header>
-
-      <h2 className="mt-6 break-words text-base font-semibold leading-snug">
-        {title.trim() ? (
-          title
-        ) : (
-          <span className="font-normal italic text-muted-foreground">Тема не указана</span>
-        )}
-      </h2>
-
-      {fields.length > 0 && (
-        <dl className="mt-4 divide-y border-y text-sm">
-          {fields.map((field) => (
-            <div
-              key={field.name}
-              className="grid gap-0.5 py-2 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] sm:gap-4"
-            >
-              <dt className="text-muted-foreground">{field.label}</dt>
-              <dd className="whitespace-pre-wrap break-words">
-                {field.missing ? (
-                  <span className="italic text-destructive">не заполнено</span>
-                ) : (
-                  field.display
-                )}
-              </dd>
-            </div>
-          ))}
-        </dl>
+    <article
+      className={cn(
+        // Лист A4: пропорция 210×297 задаёт высоту не меньше листа, но
+        // длинный документ растягивает его, а не обрезается. Поля — в
+        // долях ширины, как 30 и 15 мм на листе в 210 мм.
+        "mx-auto flex aspect-[210/297] w-full max-w-[46rem] flex-col",
+        "rounded-sm border bg-card py-[8%] pl-[12%] pr-[7%] text-card-foreground shadow-md",
+        "font-document text-[15px] leading-snug",
+        className,
+      )}
+    >
+      {document?.kind === "letter" ? (
+        <LetterSheet document={document} number={number} />
+      ) : (
+        <TableSheet
+          number={number}
+          date={date}
+          title={title}
+          fields={fields}
+          authorName={authorName}
+          authorPosition={authorPosition}
+        />
       )}
 
-      {authorName && (
-        <footer className="mt-8 text-sm">
-          <span className="text-muted-foreground">Автор: </span>
-          {authorName}
-          {authorPosition ? `, ${authorPosition}` : ""}
-        </footer>
-      )}
+      {/* Колонтитул, как в PDF. */}
+      <footer className="mt-auto flex justify-between pt-8 text-[10px] text-muted-foreground">
+        <span>УчетЭДО{number ? ` · рег. № ${number}` : ""}</span>
+        <span>Стр. 1</span>
+      </footer>
     </article>
   );
 }
@@ -122,7 +94,7 @@ function WithGaps({ text }: { text: string }) {
         <span key={index}>
           {part}
           {index < parts.length - 1 && (
-            <span className="rounded bg-destructive/10 px-1 text-destructive">{GAP}</span>
+            <span className="rounded-sm bg-destructive/10 px-1 text-destructive">{GAP}</span>
           )}
         </span>
       ))}
@@ -130,60 +102,158 @@ function WithGaps({ text }: { text: string }) {
   );
 }
 
+/** Значение, вписанное в строку бланка: текст на линии, подпись под ней. */
+function Line({ value, caption }: { value: string; caption?: string }) {
+  return (
+    <div>
+      <div className="min-h-[1.4em] border-b border-foreground/80 pb-px">
+        <WithGaps text={value} />
+      </div>
+      {caption && (
+        <div className="text-center text-[10px] leading-tight text-muted-foreground">
+          ({caption})
+        </div>
+      )}
+    </div>
+  );
+}
+
 function LetterSheet({ document, number }: { document: MemoDocument; number?: string | null }) {
   return (
     <>
       {/* Справа, как на бланке: кому и от кого. */}
-      <header className="ml-auto w-full max-w-[17rem] text-sm leading-relaxed">
+      <header className="ml-auto w-full max-w-[19rem] sm:w-[54%]">
         {document.addressee.map((line, index) => (
           <p key={index} className="break-words">
             {line}
           </p>
         ))}
 
-        {document.sender.map((item, index) => (
-          <div key={index} className="mt-2">
-            <p className="break-words">
-              {index === 0 && "от "}
-              <span className="border-b border-foreground/60">
-                <WithGaps text={item.value} />
-              </span>
-            </p>
-            <p className="text-center text-[0.65rem] text-muted-foreground">({item.caption})</p>
-          </div>
-        ))}
+        <div className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1.5">
+          {document.sender.map((item, index) => (
+            <div key={index} className="contents">
+              <span>{index === 0 ? "от" : ""}</span>
+              <Line value={item.value} caption={item.caption} />
+            </div>
+          ))}
 
-        {document.header_fields.map((field) => (
-          <p key={field.label} className="mt-1.5 break-words">
-            {field.label}: <WithGaps text={field.display} />
-          </p>
-        ))}
+          {document.header_fields.map((field) => (
+            <div key={field.label} className="contents">
+              <span className="col-span-2 mt-1">{field.label}:</span>
+              <span />
+              <Line value={field.display} />
+            </div>
+          ))}
+        </div>
       </header>
 
-      <div className="mt-10 text-center">
-        <h2 className="text-base font-semibold">{document.doc_title}</h2>
-        <p className="mt-0.5 text-[0.7rem] text-muted-foreground">
+      <div className="mt-[12%] text-center">
+        <h2 className="text-[17px] font-bold">{document.doc_title}</h2>
+        <p className="text-[11px] text-muted-foreground">
           {number ? `рег. № ${number}` : "номер будет присвоен при отправке"}
         </p>
       </div>
 
-      <div className="mt-6 space-y-3 text-[0.95rem] leading-7">
+      <div className="mt-6 space-y-2 leading-[1.7]">
         {document.paragraphs.map((paragraph, index) => (
-          <p key={index} className="indent-10 text-justify">
+          <p key={index} className="text-justify indent-[2.5em]">
             <WithGaps text={paragraph} />
           </p>
         ))}
       </div>
 
-      <footer className="mt-10 flex flex-wrap items-start justify-between gap-4 text-sm">
+      {/* Низ бланка: дата слева, подпись справа. */}
+      <div className="mt-[12%] flex flex-wrap items-start justify-between gap-4">
         <span>{document.date}</span>
-        <span className="text-right">
-          {document.signer}
-          <span className="block text-[0.65rem] text-muted-foreground">
-            (подано через УчетЭДО)
-          </span>
-        </span>
-      </footer>
+        {document.stamp ? (
+          // Штамп электронной подписи — тот же, что в PDF.
+          <div className="w-[15rem] max-w-full border-2 border-primary text-primary">
+            <div className="border-b border-primary px-2 py-1 text-center text-[9px] font-bold uppercase leading-tight">
+              Документ подписан
+              <br />
+              простой электронной подписью
+            </div>
+            <div className="space-y-0.5 px-2 py-1.5 text-[11px] leading-tight">
+              <div>Владелец: {document.stamp.name}</div>
+              <div>
+                Подписан: {document.stamp.at} ({document.stamp.zone})
+              </div>
+              <div>Система: УчетЭДО</div>
+            </div>
+          </div>
+        ) : (
+          <div className="w-[15rem] max-w-full border-2 border-dashed border-muted-foreground/40 px-2 py-2 text-center text-[11px] leading-snug text-muted-foreground">
+            Электронная подпись
+            <br />
+            появится после отправки
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+function TableSheet({
+  number,
+  date,
+  title,
+  fields,
+  authorName,
+  authorPosition,
+}: {
+  number?: string | null;
+  date?: string | Date | null;
+  title: string;
+  fields: PaperField[];
+  authorName?: string | null;
+  authorPosition?: string | null;
+}) {
+  const dateText = formatDate(date);
+  return (
+    <>
+      <header className="text-center">
+        <h2 className="text-[17px] font-bold uppercase tracking-wide">Служебная записка</h2>
+        <p className="text-[11px] text-muted-foreground">
+          {number ? `рег. № ${number}` : "номер будет присвоен при отправке"}
+          {dateText ? ` от ${dateText}` : ""}
+        </p>
+      </header>
+
+      <p className="mt-8 break-words font-bold">
+        {title.trim() ? title : <span className="font-normal italic text-muted-foreground">Тема не указана</span>}
+      </p>
+
+      {fields.length > 0 && (
+        <table className="mt-3 w-full border-collapse text-[13px]">
+          <thead>
+            <tr className="bg-muted">
+              <th className="w-2/5 border border-foreground/40 px-2 py-1 text-center font-bold">Показатель</th>
+              <th className="border border-foreground/40 px-2 py-1 text-center font-bold">Значение</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map((field) => (
+              <tr key={field.name}>
+                <td className="border border-foreground/40 px-2 py-1 align-top">{field.label}</td>
+                <td className="whitespace-pre-wrap break-words border border-foreground/40 px-2 py-1 align-top">
+                  {field.missing ? (
+                    <span className="italic text-destructive">не заполнено</span>
+                  ) : (
+                    field.display
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      {authorName && (
+        <p className="mt-10">
+          Автор: {authorName}
+          {authorPosition ? `, ${authorPosition}` : ""}
+        </p>
+      )}
     </>
   );
 }

@@ -23,7 +23,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             УчетЭДО
           </Link>
 
-          <nav className="flex items-center gap-1">
+          {/* Переносится на вторую строку: у администратора три пункта, и
+              на телефоне они не помещались — страница уезжала вбок. */}
+          <nav className="flex flex-wrap items-center gap-1">
             {NAV.map(({ to, label, icon: Icon }) => (
               <NavLink
                 key={to}

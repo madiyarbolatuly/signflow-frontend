@@ -19,6 +19,12 @@ export default {
 			}
 		},
 		extend: {
+			fontFamily: {
+				// Шрифт документа — как в бланках компании и в PDF. Стандартный
+				// `font-serif` Tailwind на Windows берёт Georgia, и предпросмотр
+				// выглядел иначе, чем печатный документ.
+				document: ['"Times New Roman"', 'Times', '"Liberation Serif"', 'serif'],
+			},
 			colors: {
 				border: 'hsl(var(--border))',
 				input: 'hsl(var(--input))',
