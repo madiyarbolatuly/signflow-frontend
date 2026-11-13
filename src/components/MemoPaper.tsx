@@ -111,24 +111,43 @@ function WithGaps({ text }: { text: string }) {
 const LINE_HEIGHT = "1.9em";
 const RULE_AT = "1.68em";
 const RULES = `linear-gradient(to bottom, transparent ${RULE_AT}, hsl(var(--foreground) / 0.8) ${RULE_AT}, hsl(var(--foreground) / 0.8) calc(${RULE_AT} + 1px), transparent calc(${RULE_AT} + 1px))`;
+/** Сплошной цвет листа — закрывает черту под «от». */
+const PAPER_FILL = "linear-gradient(hsl(var(--card)), hsl(var(--card)))";
+/** Место под «от» вместе с отступом до значения. */
+const PREFIX_WIDTH = "1.6em";
 
-/** Значение, вписанное в строку бланка: текст на линии, подпись под ней. */
-function Line({ value, caption }: { value: string; caption?: string }) {
+/**
+ * Значение, вписанное в строку бланка: текст на линии, подпись под ней.
+ *
+ * Как на бумаге: «от» стоит только в начале первой строки, черта под ним
+ * не проходит; перенос и следующие строки идут на всю ширину блока от края
+ * «от».
+ */
+function Line({ value, caption, prefix }: { value: string; caption?: string; prefix?: string }) {
   return (
     <div>
       {/* Черта под каждой строкой, а не только под последней: фон из полос
-          высотой в строку рисует линию в каждой. Отрицательный отступ
-          снизу убирает пустоту под последней чертой — подпись «(должность)»
-          стоит сразу под ней. */}
+          высотой в строку рисует линию в каждой. Под «от» черту закрывает
+          верхний слой фона — прямоугольник цвета листа в начале первой
+          строки. Отрицательный отступ снизу убирает пустоту под последней
+          чертой — подпись «(должность)» стоит сразу под ней. */}
       <div
         className="-mb-[0.22em]"
         style={{
           minHeight: LINE_HEIGHT,
           lineHeight: LINE_HEIGHT,
-          backgroundImage: RULES,
-          backgroundSize: `100% ${LINE_HEIGHT}`,
+          backgroundImage: prefix ? `${PAPER_FILL}, ${RULES}` : RULES,
+          backgroundSize: prefix
+            ? `${PREFIX_WIDTH} ${LINE_HEIGHT}, 100% ${LINE_HEIGHT}`
+            : `100% ${LINE_HEIGHT}`,
+          backgroundRepeat: prefix ? "no-repeat, repeat" : "repeat",
         }}
       >
+        {prefix && (
+          <span className="inline-block font-bold" style={{ width: PREFIX_WIDTH }}>
+            {prefix}
+          </span>
+        )}
         <WithGaps text={value} />
       </div>
       {caption && (
@@ -187,22 +206,19 @@ function LetterSheet({ document, number }: { document: MemoDocument; number?: st
           </p>
         ))}
 
-        {/* «от» — в своей колонке, все строки значения идут после него;
-            под самим «от» черты нет. */}
-        <div className="mt-2 grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-0.5">
+        <div className="mt-2 space-y-0.5">
           {document.sender.map((item, index) => (
-            <div key={index} className="contents">
-              <span className="font-bold" style={{ lineHeight: LINE_HEIGHT }}>
-                {index === 0 ? "от" : ""}
-              </span>
-              <Line value={item.value} caption={item.caption} />
-            </div>
+            <Line
+              key={index}
+              value={item.value}
+              caption={item.caption}
+              prefix={index === 0 ? "от" : undefined}
+            />
           ))}
 
           {document.header_fields.map((field) => (
-            <div key={field.label} className="contents">
-              <span className="col-span-2 mt-1 font-bold">{field.label}:</span>
-              <span />
+            <div key={field.label}>
+              <p className="mt-1 font-bold">{field.label}:</p>
               <Line value={field.display} />
             </div>
           ))}
