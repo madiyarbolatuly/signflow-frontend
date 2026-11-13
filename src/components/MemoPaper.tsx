@@ -107,7 +107,10 @@ function WithGaps({ text }: { text: string }) {
 function Line({ value, caption }: { value: string; caption?: string }) {
   return (
     <div>
-      <div className="min-h-[1.4em] border-b border-foreground/80 pb-px">
+      {/* Черта под каждой строкой, а не только под последней: длинная
+          должность переносится, и первая строка не должна висеть в воздухе.
+          Фон из полос высотой в строку рисует линию в конце каждой. */}
+      <div className="min-h-[1.45em] bg-[linear-gradient(to_bottom,transparent_calc(100%-1px),hsl(var(--foreground)/0.8)_calc(100%-1px))] bg-[length:100%_1.45em] leading-[1.45em]">
         <WithGaps text={value} />
       </div>
       {caption && (
