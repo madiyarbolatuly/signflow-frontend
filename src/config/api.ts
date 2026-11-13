@@ -24,6 +24,12 @@ export const MEMOS = {
   DECIDE: (stepId: number) => `${API_BASE}/memos/steps/${stepId}/decide`,
 };
 
+export const COMPANIES = {
+  LIST: `${API_BASE}/companies`,
+  // Без авторизации: логотип в шапке видит и подписант по ссылке.
+  LOGO: (id: number) => `${API_BASE}/companies/${id}/logo`,
+};
+
 export const ADMIN = {
   USERS: `${API_BASE}/admin/users`,
   DEPARTMENTS: `${API_BASE}/admin/departments`,

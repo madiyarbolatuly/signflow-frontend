@@ -20,7 +20,28 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { errorText } from "@/services/apiclient";
-import { adminApi, memoApi, type LevelSpec, type TemplateField } from "@/services/signflow";
+import {
+  adminApi,
+  companyApi,
+  memoApi,
+  type Company,
+  type LevelSpec,
+  type Template,
+  type TemplateField,
+} from "@/services/signflow";
+
+/** «Кому» по умолчанию: директор выбранной компании, иначе адресат из шаблона. */
+function defaultAddressee(company?: Company, template?: Template): string {
+  const lines = company?.addressee?.length ? company.addressee : template?.body_schema?.addressee;
+  return (lines ?? []).join("\n");
+}
+
+/** Тип поля шаблона → тип поля ввода. Сумма — текст: в нём бывают пробелы. */
+const INPUT_TYPE: Partial<Record<TemplateField["type"], string>> = {
+  number: "number",
+  date: "date",
+  month: "month",
+};
 
 export default function NewMemo() {
   const navigate = useNavigate();
@@ -29,13 +50,18 @@ export default function NewMemo() {
 
   const templates = useQuery({ queryKey: ["templates"], queryFn: adminApi.templates });
   const directory = useQuery({ queryKey: ["users"], queryFn: adminApi.users });
+  const companies = useQuery({ queryKey: ["companies"], queryFn: companyApi.list });
 
   const [templateId, setTemplateId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
-  // «Кому» построчно. Подставляется из шаблона, автор может поправить —
-  // например, для заявления в другое юрлицо группы.
+  // Компания — чей бланк: шапка и адресат «Кому». По умолчанию — компания
+  // из отдела сотрудника.
+  const [companyId, setCompanyId] = useState<string>("");
+  // «Кому» построчно. Подставляется из компании, автор может поправить. Пока
+  // автор его не трогал, смена компании или шаблона его обновляет.
   const [addressee, setAddressee] = useState("");
+  const [addresseeEdited, setAddresseeEdited] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [route, setRoute] = useState<LevelSpec[]>([{ policy: "all", signers: [] }]);
   const [busy, setBusy] = useState(false);
@@ -45,14 +71,30 @@ export default function NewMemo() {
     [templates.data, templateId],
   );
   const fields: TemplateField[] = template?.body_schema?.fields ?? [];
+  const company = useMemo(
+    () => companies.data?.find((c) => String(c.id) === companyId),
+    [companies.data, companyId],
+  );
+
+  // Когда справочник загрузился — выбрать компанию сотрудника.
+  useEffect(() => {
+    if (companyId || !companies.data?.length) return;
+    const preferred = companies.data.find((c) => c.is_default) ?? companies.data[0];
+    setCompanyId(String(preferred.id));
+  }, [companies.data, companyId]);
+
+  // Адресат следует за компанией и шаблоном, пока автор не вписал свой.
+  useEffect(() => {
+    if (!addresseeEdited) setAddressee(defaultAddressee(company, template));
+  }, [company, template, addresseeEdited]);
 
   const pickTemplate = (id: string) => {
     setTemplateId(id);
     const chosen = templates.data?.find((t) => String(t.id) === id);
-    // Заголовок подставляется из шаблона только если автор его не менял —
-    // иначе выбор шаблона затирал бы уже написанное.
-    if (chosen && !title.trim()) setTitle(chosen.title);
-    setAddressee((chosen?.body_schema?.addressee ?? []).join("\n"));
+    // Заголовок подставляется из шаблона, если он пуст или сам взят из
+    // другого шаблона. Написанное автором выбор шаблона не затирает.
+    const titleIsAuto = !title.trim() || templates.data?.some((t) => t.title === title);
+    if (chosen && titleIsAuto) setTitle(chosen.title);
     setValues({});
   };
 
@@ -69,11 +111,14 @@ export default function NewMemo() {
 
   // Лист предпросмотра строит сервер — тем же кодом, что PDF. Запрос уходит
   // через 300 мс после последнего нажатия, а не на каждую букву.
-  const [renderInput, setRenderInput] = useState({ templateId, body, addressee });
+  const [renderInput, setRenderInput] = useState({ templateId, body, addressee, companyId });
   useEffect(() => {
-    const timer = setTimeout(() => setRenderInput({ templateId, body, addressee }), 300);
+    const timer = setTimeout(
+      () => setRenderInput({ templateId, body, addressee, companyId }),
+      300,
+    );
     return () => clearTimeout(timer);
-  }, [templateId, body, addressee]);
+  }, [templateId, body, addressee, companyId]);
 
   const preview = useQuery({
     queryKey: ["render", renderInput],
@@ -82,6 +127,7 @@ export default function NewMemo() {
         template_id: renderInput.templateId ? Number(renderInput.templateId) : null,
         body: renderInput.body,
         addressee: renderInput.addressee.trim() || null,
+        company_id: renderInput.companyId ? Number(renderInput.companyId) : null,
       }),
     // Пока считается новый вариант, на листе остаётся предыдущий, а не
     // пустое место: лист не должен мигать при каждом нажатии.
@@ -96,9 +142,26 @@ export default function NewMemo() {
 
   const previewFields: PaperField[] = preview.data?.fields ?? [];
 
+  // Ошибки формата (IBAN, сумма) считает сервер — тем же кодом, что проверяет
+  // при сохранении. Показываются только для того, что сейчас в форме.
+  const fieldErrors = Object.fromEntries(
+    (preview.data?.fields ?? [])
+      .filter((f) => f.error && (values[f.name] || "").trim())
+      .map((f) => [f.name, f.error as string]),
+  );
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0;
+
+  const requiredAttachment = template?.body_schema?.required_attachment;
+  const missingAttachment = Boolean(requiredAttachment) && files.length === 0;
+
   const emptyLevels = route.some((level) => level.signers.length === 0);
   const canSubmit =
-    title.trim().length > 0 && route.length > 0 && !emptyLevels && missingRequired.length === 0;
+    title.trim().length > 0 &&
+    route.length > 0 &&
+    !emptyLevels &&
+    missingRequired.length === 0 &&
+    !hasFieldErrors &&
+    !missingAttachment;
 
   const submit = async () => {
     setBusy(true);
@@ -108,6 +171,7 @@ export default function NewMemo() {
         template_id: template ? template.id : null,
         body,
         addressee: isLetter ? addressee.trim() || null : null,
+        company_id: company ? company.id : null,
       });
 
       // Вложения прикрепляются к черновику: после запуска маршрута состав
@@ -167,6 +231,32 @@ export default function NewMemo() {
                 <Input id="title" value={title} onChange={(e) => setTitle(e.target.value)} />
               </div>
 
+              {isLetter && (companies.data?.length ?? 0) > 0 && (
+                <div className="space-y-1.5">
+                  <Label htmlFor="company">Компания (бланк)</Label>
+                  <Select
+                    value={companyId}
+                    onValueChange={setCompanyId}
+                    // Одна компания — выбирать не из чего.
+                    disabled={(companies.data?.length ?? 0) < 2}
+                  >
+                    <SelectTrigger id="company">
+                      <SelectValue placeholder="Выберите компанию" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(companies.data ?? []).map((c) => (
+                        <SelectItem key={c.id} value={String(c.id)}>
+                          {c.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <p className="text-xs text-muted-foreground">
+                    Шапка бланка и адресат берутся из реквизитов компании.
+                  </p>
+                </div>
+              )}
+
               {isLetter && (
                 <div className="space-y-1.5">
                   <Label htmlFor="addressee">Кому</Label>
@@ -174,10 +264,25 @@ export default function NewMemo() {
                     id="addressee"
                     rows={3}
                     value={addressee}
-                    onChange={(e) => setAddressee(e.target.value)}
+                    onChange={(e) => {
+                      setAddressee(e.target.value);
+                      setAddresseeEdited(true);
+                    }}
                   />
                   <p className="text-xs text-muted-foreground">
-                    Как на бланке, по строкам. Поменяйте, если заявление в другое юрлицо.
+                    Как на бланке, по строкам.
+                    {addresseeEdited && (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          className="underline underline-offset-2 hover:text-foreground"
+                          onClick={() => setAddresseeEdited(false)}
+                        >
+                          Вернуть адресата компании
+                        </button>
+                      </>
+                    )}
                   </p>
                 </div>
               )}
@@ -214,16 +319,40 @@ export default function NewMemo() {
                   ) : (
                     <Input
                       id={field.name}
-                      type={field.type === "number" ? "number" : field.type === "date" ? "date" : "text"}
+                      type={INPUT_TYPE[field.type] ?? "text"}
+                      // Сумма — цифрами, с пробелами для удобства: «150 000».
+                      inputMode={field.type === "money" ? "numeric" : undefined}
+                      placeholder={
+                        field.type === "money"
+                          ? "например, 150 000"
+                          : field.type === "month"
+                            ? "ГГГГ-ММ"
+                            : field.pattern_hint
+                              ? field.pattern_hint
+                              : undefined
+                      }
+                      aria-invalid={Boolean(fieldErrors[field.name])}
+                      className={fieldErrors[field.name] ? "border-destructive" : undefined}
                       value={values[field.name] || ""}
                       onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
                     />
+                  )}
+                  {fieldErrors[field.name] && (
+                    <p className="text-xs text-destructive">{fieldErrors[field.name]}</p>
                   )}
                 </div>
               ))}
 
               <div className="space-y-1.5">
-                <Label htmlFor="files">Вложения</Label>
+                <Label htmlFor="files">
+                  Вложения
+                  {requiredAttachment && <span className="ml-1 text-destructive">*</span>}
+                </Label>
+                {requiredAttachment && (
+                  <p className="text-xs text-muted-foreground">
+                    Обязательно приложите: {requiredAttachment}.
+                  </p>
+                )}
                 <Input
                   id="files"
                   type="file"
@@ -288,7 +417,7 @@ export default function NewMemo() {
         </aside>
       </div>
 
-      {(missingRequired.length > 0 || emptyLevels) && (
+      {(missingRequired.length > 0 || emptyLevels || hasFieldErrors || missingAttachment) && (
         // Текст — основным цветом, а не `text-warning-foreground`: тот
         // рассчитан на сплошную жёлтую заливку и в светлой теме белый, а
         // здесь фон жёлтый лишь на 10 % — белое на почти белом не читалось.
@@ -302,6 +431,8 @@ export default function NewMemo() {
             <span className="font-medium">Перед отправкой: </span>
             {[
               missingRequired.length > 0 ? `заполните «${missingRequired.join("», «")}»` : null,
+              hasFieldErrors ? "исправьте поля, отмеченные красным" : null,
+              missingAttachment ? `приложите файл: ${requiredAttachment}` : null,
               emptyLevels ? "добавьте согласующих в каждый уровень" : null,
             ]
               .filter(Boolean)

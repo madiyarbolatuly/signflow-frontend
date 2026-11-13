@@ -1,6 +1,6 @@
 // Типы и вызовы API. Бизнес-логика живёт здесь и в хуках, страницы остаются
 // composition-only — соглашение из docs/STYLE_GUIDE.md EDMS.
-import { ADMIN, AUTH, MEMOS, PUBLIC } from "@/config/api";
+import { ADMIN, AUTH, COMPANIES, MEMOS, PUBLIC } from "@/config/api";
 import { api } from "./apiclient";
 
 // ─── типы ────────────────────────────────────────────────────────────────────
@@ -82,6 +82,8 @@ export interface BodyField {
  */
 export interface MemoDocument {
   kind: "letter";
+  /** Фирменная шапка выбранной компании. Нет — документ без шапки. */
+  letterhead?: Letterhead | null;
   addressee: string[];
   sender: { value: string; caption: string }[];
   header_fields: { label: string; display: string }[];
@@ -93,8 +95,32 @@ export interface MemoDocument {
   stamp?: { name: string; at: string; zone: string } | null;
 }
 
+export interface Letterhead {
+  company_id?: number | null;
+  en: string[];
+  ru: string[];
+  has_logo: boolean;
+}
+
+/** Юрлицо группы — на чьём бланке документ. */
+export interface Company {
+  id: number;
+  code: string;
+  name: string;
+  short_name: string;
+  bin?: string | null;
+  director_position?: string | null;
+  director_name?: string | null;
+  addressee: string[];
+  /** Компания из отдела сотрудника — выбрана по умолчанию. */
+  is_default: boolean;
+  has_logo: boolean;
+}
+
 export interface PreviewField extends BodyField {
   missing: boolean;
+  /** Значение не того формата (IBAN, сумма) — текст ошибки. */
+  error?: string | null;
 }
 
 export interface RenderResult {
@@ -109,6 +135,7 @@ export interface MemoDetail extends Memo {
   author_name?: string | null;
   author_position?: string | null;
   addressee?: string | null;
+  company_id?: number | null;
   document?: MemoDocument | null;
 }
 
@@ -122,9 +149,13 @@ export interface Attachment {
 export interface TemplateField {
   name: string;
   label: string;
-  type: "text" | "textarea" | "date" | "number" | "select";
+  /** money — сумма в тенге (в тексте прописью), month — месяц и год. */
+  type: "text" | "textarea" | "date" | "number" | "select" | "money" | "month";
   required?: boolean;
   options?: string[];
+  /** Формат значения (регулярное выражение) и подсказка к нему — например, IBAN. */
+  pattern?: string | null;
+  pattern_hint?: string | null;
   /** «header» — поле стоит в шапке бланка (адрес, телефон), а не в тексте. */
   placement?: "header" | null;
 }
@@ -133,7 +164,13 @@ export interface Template {
   id: number;
   code: string;
   title: string;
-  body_schema: { fields?: TemplateField[]; doc_title?: string; addressee?: string[] };
+  body_schema: {
+    fields?: TemplateField[];
+    doc_title?: string;
+    addressee?: string[];
+    /** Что обязательно приложить — без файла документ не отправить. */
+    required_attachment?: string | null;
+  };
   default_route?: unknown[] | null;
   text_template?: string | null;
   is_active: boolean;
@@ -209,6 +246,7 @@ export const memoApi = {
     template_id?: number | null;
     body: Record<string, unknown>;
     addressee?: string | null;
+    company_id?: number | null;
   }) => api.post<RenderResult>(MEMOS.RENDER, data).then((r) => r.data),
 
   create: (data: {
@@ -216,6 +254,7 @@ export const memoApi = {
     template_id?: number | null;
     body: Record<string, unknown>;
     addressee?: string | null;
+    company_id?: number | null;
   }) =>
     api.post<Memo>(MEMOS.CREATE, data).then((r) => r.data),
 
@@ -243,6 +282,10 @@ export const memoApi = {
       .post<Attachment>(MEMOS.ATTACHMENTS(id), form)
       .then((r) => r.data);
   },
+};
+
+export const companyApi = {
+  list: () => api.get<Company[]>(COMPANIES.LIST).then((r) => r.data),
 };
 
 export const adminApi = {
