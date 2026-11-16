@@ -164,30 +164,43 @@ function Line({ value, caption, prefix }: { value: string; caption?: string; pre
  * по-английски, по центру логотип, справа — по-русски; под ней черта.
  */
 function LetterheadBlock({ letterhead }: { letterhead: Letterhead }) {
+  // Шрифт — как в бланке компании: Times New Roman или Arial Narrow.
+  const fontFamily =
+    letterhead.font === "narrow"
+      ? '"Arial Narrow", "Liberation Sans Narrow", "Roboto Condensed", sans-serif'
+      : undefined;
   return (
-    // Пропорции колонок — как в PDF (46 / 73 / 46 мм): логотип занимает долю
-    // листа, а не фиксированную ширину, и на узком экране реквизитам хватает места.
-    <div className="mb-[6%] grid grid-cols-[minmax(0,1fr)_24%_minmax(0,1fr)] items-center gap-1.5 border-b border-foreground pb-2 text-[7px] font-bold leading-tight sm:text-[9px]">
-      <div>
-        {letterhead.en.map((line, index) => (
-          <div key={index}>{line}</div>
-        ))}
-      </div>
+    // Пропорции колонок — как в PDF (50 / 65 / 50 мм): реквизитам пошире,
+    // логотип занимает долю листа, а не фиксированную ширину.
+    <div
+      className="mb-[6%] grid grid-cols-[30%_40%_30%] items-center border-b border-foreground pb-2 text-[7px] leading-tight sm:text-[9px]"
+      style={{ fontFamily }}
+    >
+      <LetterheadColumn lines={letterhead.en} />
       {letterhead.has_logo && letterhead.company_id ? (
         // Белая подложка: на тёмной теме синий логотип иначе не виден.
         <img
           src={COMPANIES.LOGO(letterhead.company_id)}
           alt=""
-          className="h-auto w-full rounded-sm dark:bg-white"
+          className="mx-auto h-auto w-[74%] rounded-sm dark:bg-white"
         />
       ) : (
         <span />
       )}
-      <div className="text-right">
-        {letterhead.ru.map((line, index) => (
-          <div key={index}>{line}</div>
-        ))}
-      </div>
+      <LetterheadColumn lines={letterhead.ru} className="text-right" />
+    </div>
+  );
+}
+
+/** Столбец реквизитов: наименование (первая строка) полужирным, остальное — обычным. */
+function LetterheadColumn({ lines, className }: { lines: string[]; className?: string }) {
+  return (
+    <div className={className}>
+      {lines.map((line, index) => (
+        <div key={index} className={index === 0 ? "font-bold" : undefined}>
+          {line}
+        </div>
+      ))}
     </div>
   );
 }

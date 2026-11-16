@@ -100,6 +100,8 @@ export interface Letterhead {
   en: string[];
   ru: string[];
   has_logo: boolean;
+  /** Шрифт шапки, как в бланке: «serif» — Times New Roman, «narrow» — Arial Narrow. */
+  font?: "serif" | "narrow";
 }
 
 /** Юрлицо группы — на чьём бланке документ. */
