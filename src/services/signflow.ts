@@ -31,6 +31,12 @@ export interface User {
   role: "author" | "approver" | "admin";
 }
 
+/** Текущий пользователь (`/auth/me`). */
+export interface Me extends User {
+  /** Пароль выдан администратором: пока не сменён, сервер пускает только на смену. */
+  must_change_password: boolean;
+}
+
 export interface Step {
   id: number;
   signer_email: string;
@@ -240,7 +246,14 @@ export const POLICY_LABEL: Record<GroupPolicy, string> = {
 export const authApi = {
   login: (email: string, password: string) =>
     api.post<{ access_token: string }>(AUTH.LOGIN, { email, password }).then((r) => r.data),
-  me: () => api.get<User>(AUTH.ME).then((r) => r.data),
+  me: () => api.get<Me>(AUTH.ME).then((r) => r.data),
+  changePassword: (currentPassword: string, newPassword: string) =>
+    api
+      .post(AUTH.CHANGE_PASSWORD, {
+        current_password: currentPassword,
+        new_password: newPassword,
+      })
+      .then(() => undefined),
 };
 
 export const memoApi = {

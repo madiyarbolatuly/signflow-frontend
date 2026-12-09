@@ -6,6 +6,7 @@ export const API_BASE = `${API_ROOT}/v1`;
 export const AUTH = {
   LOGIN: `${API_BASE}/auth/login`,
   ME: `${API_BASE}/auth/me`,
+  CHANGE_PASSWORD: `${API_BASE}/auth/change-password`,
 };
 
 export const MEMOS = {

@@ -1,4 +1,4 @@
-import { FileText, LogOut, Plus, Settings, Inbox } from "lucide-react";
+import { FileText, KeyRound, LogOut, Plus, Settings, Inbox } from "lucide-react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
 import { Button } from "@/components/ui/button";
@@ -70,6 +70,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <div className="text-xs text-muted-foreground">{user.position}</div>
               )}
             </div>
+            <Button variant="ghost" size="icon" asChild title="Сменить пароль">
+              <Link to="/change-password" aria-label="Сменить пароль">
+                <KeyRound className="h-4 w-4" />
+              </Link>
+            </Button>
             <Button variant="ghost" size="icon" onClick={logout} title="Выйти">
               <LogOut className="h-4 w-4" />
             </Button>

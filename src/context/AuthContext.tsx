@@ -1,19 +1,20 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
 import { TOKEN_KEY } from "@/services/apiclient";
-import { authApi, type User } from "@/services/signflow";
+import { authApi, type Me } from "@/services/signflow";
 
 interface AuthState {
-  user: User | null;
+  user: Me | null;
   loading: boolean;
   login: (email: string, password: string) => Promise<void>;
   logout: () => void;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
 }
 
 const AuthContext = createContext<AuthState | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Личность берётся с сервера через /auth/me, а не раскодированием полезной
@@ -46,7 +47,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
-  const value = useMemo(() => ({ user, loading, login, logout }), [user, loading, login, logout]);
+  // После смены пароля личность перечитывается с сервера: признак
+  // «сменить пароль» снимает он, а не клиент.
+  const changePassword = useCallback(async (currentPassword: string, newPassword: string) => {
+    await authApi.changePassword(currentPassword, newPassword);
+    setUser(await authApi.me());
+  }, []);
+
+  const value = useMemo(
+    () => ({ user, loading, login, logout, changePassword }),
+    [user, loading, login, logout, changePassword],
+  );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

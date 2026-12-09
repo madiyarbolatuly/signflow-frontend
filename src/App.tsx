@@ -5,6 +5,7 @@ import { AppLayout } from "@/components/AppLayout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Toaster } from "@/components/ui/toaster";
 import Admin from "@/pages/Admin";
+import ChangePassword from "@/pages/ChangePassword";
 import Login from "@/pages/Login";
 import MemoDetail from "@/pages/MemoDetail";
 import Memos from "@/pages/Memos";
@@ -45,6 +46,11 @@ export default function App() {
         <Route path="/memos/new" element={<Private><NewMemo /></Private>} />
         <Route path="/memos/:id" element={<Private><MemoDetail /></Private>} />
         <Route path="/admin" element={<Private adminOnly><Admin /></Private>} />
+        {/* Без общего макета: при обязательной смене меню всё равно закрыто. */}
+        <Route
+          path="/change-password"
+          element={<ProtectedRoute><ChangePassword /></ProtectedRoute>}
+        />
 
         <Route path="*" element={<NotFound />} />
       </Routes>
