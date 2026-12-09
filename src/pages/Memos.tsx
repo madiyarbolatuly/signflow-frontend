@@ -92,7 +92,9 @@ export default function Memos() {
         </div>
       ) : (
         <Tabs defaultValue="incoming">
-          <TabsList>
+          {/* Переносится на вторую строку: четыре вкладки шире телефона, и
+              страница уезжала вбок вместе с открытыми поверх неё окнами. */}
+          <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="incoming">
               Мне на подпись
               {incoming.data?.length ? (

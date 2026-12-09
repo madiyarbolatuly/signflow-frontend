@@ -1,6 +1,8 @@
 import { FileText, KeyRound, LogOut, Plus, Settings, Inbox } from "lucide-react";
+import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
+import { ChangePasswordDialog } from "@/components/ChangePasswordDialog";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/context/AuthContext";
 import { cn } from "@/lib/utils";
@@ -11,8 +13,14 @@ const NAV = [
 ];
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, logout, passwordPrompt, dismissPasswordPrompt } = useAuth();
   const { pathname } = useLocation();
+  const [passwordOpen, setPasswordOpen] = useState(false);
+
+  const setPasswordDialog = (open: boolean) => {
+    setPasswordOpen(open);
+    if (!open) dismissPasswordPrompt();
+  };
 
   return (
     <div className="min-h-screen bg-background">
@@ -70,10 +78,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <div className="text-xs text-muted-foreground">{user.position}</div>
               )}
             </div>
-            <Button variant="ghost" size="icon" asChild title="Сменить пароль">
-              <Link to="/change-password" aria-label="Сменить пароль">
-                <KeyRound className="h-4 w-4" />
-              </Link>
+            <Button
+              variant="ghost"
+              size="icon"
+              onClick={() => setPasswordOpen(true)}
+              title="Сменить пароль"
+              aria-label="Сменить пароль"
+            >
+              <KeyRound className="h-4 w-4" />
             </Button>
             <Button variant="ghost" size="icon" onClick={logout} title="Выйти">
               <LogOut className="h-4 w-4" />
@@ -83,6 +95,8 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       </header>
 
       <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
+
+      <ChangePasswordDialog open={passwordPrompt || passwordOpen} onOpenChange={setPasswordDialog} />
     </div>
   );
 }

@@ -27,12 +27,6 @@ export function ProtectedRoute({
     return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   }
 
-  // С выданным администратором паролем сервер пускает только на его смену;
-  // переадресация лишь избавляет от страниц, которые всё равно не загрузятся.
-  if (user.must_change_password && location.pathname !== "/change-password") {
-    return <Navigate to="/change-password" replace />;
-  }
-
   if (adminOnly && user.role !== "admin") {
     return <Navigate to="/memos" replace />;
   }
