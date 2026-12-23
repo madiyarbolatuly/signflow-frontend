@@ -3,6 +3,7 @@ import { Paperclip, Send, TriangleAlert, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
+import { ExecutorPicker } from "@/components/ExecutorPicker";
 import { MemoPaper, type PaperField } from "@/components/MemoPaper";
 import { RouteBuilder } from "@/components/RouteBuilder";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import {
   memoApi,
   type Company,
   type LevelSpec,
+  type SignerSpec,
   type Template,
   type TemplateField,
 } from "@/services/signflow";
@@ -64,6 +66,7 @@ export default function NewMemo() {
   const [addresseeEdited, setAddresseeEdited] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
   const [route, setRoute] = useState<LevelSpec[]>([{ policy: "all", signers: [] }]);
+  const [executors, setExecutors] = useState<SignerSpec[]>([]);
   const [busy, setBusy] = useState(false);
 
   const template = useMemo(
@@ -181,7 +184,7 @@ export default function NewMemo() {
         await memoApi.upload(memo.id, file);
       }
 
-      await memoApi.submit(memo.id, route);
+      await memoApi.submit(memo.id, route, executors);
 
       toast({
         title: "Записка отправлена",
@@ -392,6 +395,23 @@ export default function NewMemo() {
             </CardHeader>
             <CardContent>
               <RouteBuilder value={route} onChange={setRoute} directory={directory.data ?? []} />
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-lg">Исполнители (необязательно)</CardTitle>
+              <CardDescription>
+                Не подписывают. Когда документ согласуют все, получат его на почту вместе с
+                листом согласования.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ExecutorPicker
+                value={executors}
+                onChange={setExecutors}
+                directory={directory.data ?? []}
+              />
             </CardContent>
           </Card>
         </div>

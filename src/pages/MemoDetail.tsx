@@ -275,20 +275,49 @@ export default function MemoDetail() {
           )}
         </div>
 
-        <Card className="h-fit">
-          <CardHeader>
-            <CardTitle className="text-base">Ход согласования</CardTitle>
-          </CardHeader>
-          <CardContent>
-            {data.route ? (
-              <ApprovalTimeline route={data.route} />
-            ) : (
-              <p className="text-sm text-muted-foreground">
-                Маршрут не запущен — записка ещё черновик.
-              </p>
-            )}
-          </CardContent>
-        </Card>
+        <div className="space-y-5">
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Ход согласования</CardTitle>
+            </CardHeader>
+            <CardContent>
+              {data.route ? (
+                <ApprovalTimeline route={data.route} />
+              ) : (
+                <p className="text-sm text-muted-foreground">
+                  Маршрут не запущен — записка ещё черновик.
+                </p>
+              )}
+            </CardContent>
+          </Card>
+
+          {data.executors.length > 0 && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Исполнители</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3 text-sm">
+                <ul className="space-y-2">
+                  {data.executors.map((person) => (
+                    <li key={person.email}>
+                      <div className="break-words font-medium">{person.name || person.email}</div>
+                      {person.name && (
+                        <div className="break-words text-xs text-muted-foreground">
+                          {[person.position, person.email].filter(Boolean).join(" · ")}
+                        </div>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {["submitted", "in_review"].includes(data.status) && (
+                  <p className="text-xs text-muted-foreground">
+                    Получат документ на почту, когда его согласуют все.
+                  </p>
+                )}
+              </CardContent>
+            </Card>
+          )}
+        </div>
       </div>
 
       <PdfDialog

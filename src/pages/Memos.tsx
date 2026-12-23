@@ -60,6 +60,7 @@ export default function Memos() {
   const incoming = useQuery({ queryKey: ["memos", "incoming"], queryFn: memoApi.incoming });
   const outgoing = useQuery({ queryKey: ["memos", "outgoing"], queryFn: memoApi.outgoing });
   const decided = useQuery({ queryKey: ["memos", "decided"], queryFn: memoApi.decided });
+  const assigned = useQuery({ queryKey: ["memos", "assigned"], queryFn: memoApi.assigned });
 
   const mine = outgoing.data ?? [];
   const drafts = mine.filter((m) => m.status === "draft");
@@ -68,7 +69,8 @@ export default function Memos() {
     ["approved", "rejected", "recalled"].includes(m.status),
   );
 
-  const loading = incoming.isLoading || outgoing.isLoading || decided.isLoading;
+  const loading =
+    incoming.isLoading || outgoing.isLoading || decided.isLoading || assigned.isLoading;
 
   return (
     <div className="space-y-5">
@@ -103,6 +105,9 @@ export default function Memos() {
             <TabsTrigger value="decided">
               Рассмотренные мной ({decided.data?.length ?? 0})
             </TabsTrigger>
+            <TabsTrigger value="assigned">
+              На исполнение ({assigned.data?.length ?? 0})
+            </TabsTrigger>
             <TabsTrigger value="active">В работе ({active.length})</TabsTrigger>
             <TabsTrigger value="drafts">Черновики ({drafts.length})</TabsTrigger>
             <TabsTrigger value="done">Завершённые ({done.length})</TabsTrigger>
@@ -122,6 +127,15 @@ export default function Memos() {
                 `${memo.author_name} · вы ${
                   memo.decision === "approved" ? "согласовали" : "отклонили"
                 } ${formatDay(memo.decided_at)}`
+              }
+            />
+          </TabsContent>
+          <TabsContent value="assigned" className="mt-4">
+            <MemoList
+              items={assigned.data ?? []}
+              empty="Здесь появятся согласованные записки, где вы исполнитель."
+              note={(memo) =>
+                `${memo.author_name} · согласована ${formatDay(memo.completed_at ?? memo.created_at)}`
               }
             />
           </TabsContent>

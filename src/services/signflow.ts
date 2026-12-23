@@ -95,6 +95,18 @@ export interface DecidedMemo extends Memo {
   decided_at: string;
 }
 
+/** Согласованная записка, переданная сотруднику на исполнение. */
+export interface AssignedMemo extends Memo {
+  author_name: string;
+}
+
+/** Не подписывает: получает документ после согласования. */
+export interface Executor {
+  email: string;
+  name?: string | null;
+  position?: string | null;
+}
+
 /** Строка реестра всех записок (для администратора). */
 export interface RegistryMemo extends Memo {
   author_name: string;
@@ -196,6 +208,7 @@ export interface RenderResult {
 
 export interface MemoDetail extends Memo {
   route?: Route | null;
+  executors: Executor[];
   fields: BodyField[];
   author_name?: string | null;
   author_position?: string | null;
@@ -339,8 +352,8 @@ export const memoApi = {
   update: (id: number, data: { title?: string; body?: Record<string, unknown> }) =>
     api.put<Memo>(MEMOS.UPDATE(id), data).then((r) => r.data),
 
-  submit: (id: number, route: LevelSpec[]) =>
-    api.post<MemoDetail>(MEMOS.SUBMIT(id), { route }).then((r) => r.data),
+  submit: (id: number, route: LevelSpec[], executors: SignerSpec[]) =>
+    api.post<MemoDetail>(MEMOS.SUBMIT(id), { route, executors }).then((r) => r.data),
 
   recall: (id: number) => api.post<Memo>(MEMOS.RECALL(id)).then((r) => r.data),
   /** Только администратор; сервер проверяет роль сам. */
@@ -349,6 +362,7 @@ export const memoApi = {
   incoming: () => api.get<Memo[]>(MEMOS.INCOMING).then((r) => r.data),
   outgoing: () => api.get<Memo[]>(MEMOS.OUTGOING).then((r) => r.data),
   decided: () => api.get<DecidedMemo[]>(MEMOS.DECIDED).then((r) => r.data),
+  assigned: () => api.get<AssignedMemo[]>(MEMOS.ASSIGNED).then((r) => r.data),
   registry: () => api.get<RegistryMemo[]>(MEMOS.REGISTRY).then((r) => r.data),
   detail: (id: number) => api.get<MemoDetail>(MEMOS.DETAIL(id)).then((r) => r.data),
 
