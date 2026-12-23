@@ -31,6 +31,21 @@ export interface User {
   role: "author" | "approver" | "admin";
 }
 
+export const ROLE_LABEL: Record<User["role"], string> = {
+  author: "Автор",
+  approver: "Согласующий",
+  admin: "Администратор",
+};
+
+/** Сотрудник глазами администратора. */
+export interface StaffMember extends User {
+  is_active: boolean;
+  /** Без пароля человек только подписывает по ссылке. */
+  has_password: boolean;
+  /** Записки на согласовании, где ждут его решения. */
+  waiting: { id: number; number?: string | null; title: string }[];
+}
+
 /** Текущий пользователь (`/auth/me`). */
 export interface Me extends User {
   /** Пароль выдан администратором: после входа предлагаем сменить. */
@@ -357,6 +372,14 @@ export const companyApi = {
 
 export const adminApi = {
   users: () => api.get<User[]>(ADMIN.USERS).then((r) => r.data),
+  staff: () => api.get<StaffMember[]>(ADMIN.STAFF).then((r) => r.data),
+  /** Возвращает новый пароль; повторно узнать его нельзя. */
+  resetPassword: (id: string) =>
+    api.post<{ password: string }>(ADMIN.RESET_PASSWORD(id)).then((r) => r.data.password),
+  setUserActive: (id: string, active: boolean) =>
+    api
+      .post<StaffMember>(active ? ADMIN.ENABLE_USER(id) : ADMIN.DISABLE_USER(id))
+      .then((r) => r.data),
   createUser: (data: Record<string, unknown>) =>
     api.post<User>(ADMIN.USERS, data).then((r) => r.data),
   departments: () => api.get<Department[]>(ADMIN.DEPARTMENTS).then((r) => r.data),

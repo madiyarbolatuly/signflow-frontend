@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { Badge } from "@/components/ui/badge";
+import { StaffTable } from "@/components/StaffTable";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -25,12 +25,6 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { errorText } from "@/services/apiclient";
 import { adminApi } from "@/services/signflow";
-
-const ROLE_LABEL: Record<string, string> = {
-  author: "Автор",
-  approver: "Согласующий",
-  admin: "Администратор",
-};
 
 export default function Admin() {
   const { toast } = useToast();
@@ -64,6 +58,7 @@ export default function Admin() {
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["users"] });
+      queryClient.invalidateQueries({ queryKey: ["staff"] });
       setForm({ email: "", full_name: "", position: "", role: "author", password: "", department_id: "" });
       toast({ title: "Сотрудник добавлен" });
     },
@@ -178,34 +173,7 @@ export default function Admin() {
             </CardContent>
           </Card>
 
-          <Card>
-            <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Фамилия и инициалы</TableHead>
-                    <TableHead>Должность</TableHead>
-                    <TableHead>Почта</TableHead>
-                    <TableHead>Роль</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(users.data ?? []).map((user) => (
-                    <TableRow key={user.id}>
-                      <TableCell className="font-medium">{user.full_name}</TableCell>
-                      <TableCell className="text-muted-foreground">
-                        {user.position || "—"}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground">{user.email}</TableCell>
-                      <TableCell>
-                        <Badge variant="secondary">{ROLE_LABEL[user.role] ?? user.role}</Badge>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          </Card>
+          <StaffTable />
         </TabsContent>
 
         <TabsContent value="departments" className="mt-4 space-y-4">

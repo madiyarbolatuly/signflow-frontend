@@ -36,6 +36,11 @@ export const COMPANIES = {
 
 export const ADMIN = {
   USERS: `${API_BASE}/admin/users`,
+  // Все сотрудники, включая отключённых, — только для администратора.
+  STAFF: `${API_BASE}/admin/staff`,
+  RESET_PASSWORD: (id: string) => `${API_BASE}/admin/users/${id}/reset-password`,
+  DISABLE_USER: (id: string) => `${API_BASE}/admin/users/${id}/disable`,
+  ENABLE_USER: (id: string) => `${API_BASE}/admin/users/${id}/enable`,
   DEPARTMENTS: `${API_BASE}/admin/departments`,
   TEMPLATES: `${API_BASE}/admin/templates`,
 };
