@@ -320,6 +320,8 @@ export const memoApi = {
     api.post<MemoDetail>(MEMOS.SUBMIT(id), { route }).then((r) => r.data),
 
   recall: (id: number) => api.post<Memo>(MEMOS.RECALL(id)).then((r) => r.data),
+  /** Только администратор; сервер проверяет роль сам. */
+  remove: (id: number) => api.delete(MEMOS.DETAIL(id)).then(() => undefined),
 
   incoming: () => api.get<Memo[]>(MEMOS.INCOMING).then((r) => r.data),
   outgoing: () => api.get<Memo[]>(MEMOS.OUTGOING).then((r) => r.data),

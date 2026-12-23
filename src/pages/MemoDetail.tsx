@@ -1,11 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, Check, FileText, Paperclip, Undo2, X } from "lucide-react";
+import { ArrowLeft, Check, FileText, Paperclip, Trash2, Undo2, X } from "lucide-react";
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { ApprovalTimeline } from "@/components/ApprovalTimeline";
 import { MemoPaper } from "@/components/MemoPaper";
 import { PdfDialog } from "@/components/PdfDialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,6 +35,7 @@ export default function MemoDetail() {
   const { user } = useAuth();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const navigate = useNavigate();
 
   const [comment, setComment] = useState("");
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -72,6 +84,18 @@ export default function MemoDetail() {
       toast({ variant: "destructive", title: "Не удалось отозвать", description: errorText(err) }),
   });
 
+  const remove = useMutation({
+    mutationFn: () => memoApi.remove(memoId),
+    onSuccess: () => {
+      queryClient.removeQueries({ queryKey: ["memo", memoId] });
+      queryClient.invalidateQueries({ queryKey: ["memos"] });
+      toast({ title: "Записка удалена", description: "Ссылки на подпись больше не работают." });
+      navigate("/registry");
+    },
+    onError: (err) =>
+      toast({ variant: "destructive", title: "Не удалось удалить", description: errorText(err) }),
+  });
+
   if (memo.isLoading) {
     return <Skeleton className="h-64 w-full" />;
   }
@@ -89,6 +113,8 @@ export default function MemoDetail() {
   const data = memo.data;
   const isAuthor = data.author_id === user?.id;
   const canRecall = isAuthor && ["submitted", "in_review"].includes(data.status);
+  // Кнопка лишь отражает правило сервера: удалять может только администратор.
+  const canDelete = user?.role === "admin";
 
   // Моё задание — активный шаг, адресованный мне. Решение принимается
   // здесь только сотрудниками системы; остальные подписывают по ссылке.
@@ -113,7 +139,7 @@ export default function MemoDetail() {
           {MEMO_STATUS_LABEL[data.status]}
         </Badge>
 
-        <div className="ml-auto flex gap-2">
+        <div className="ml-auto flex flex-wrap gap-2">
           {data.number && (
             <Button variant="outline" size="sm" onClick={() => setPdfOpen(true)}>
               <FileText className="mr-2 h-4 w-4" />
@@ -130,6 +156,37 @@ export default function MemoDetail() {
               <Undo2 className="mr-2 h-4 w-4" />
               Отозвать
             </Button>
+          )}
+          {canDelete && (
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="outline" size="sm" disabled={remove.isPending}>
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  Удалить
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Удалить записку?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    «{data.title}» исчезнет у всех: у автора, у согласующих и из реестра.
+                    {["submitted", "in_review"].includes(data.status) &&
+                      " Согласование будет остановлено, ссылки на подпись перестанут работать."}
+                    {" "}Документ и журнал останутся на сервере — удаление можно отменить
+                    через разработчика.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Отмена</AlertDialogCancel>
+                  <AlertDialogAction
+                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                    onClick={() => remove.mutate()}
+                  >
+                    Удалить
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
           )}
         </div>
       </div>
