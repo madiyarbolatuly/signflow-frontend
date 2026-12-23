@@ -72,6 +72,40 @@ export interface Memo {
   completed_at?: string | null;
 }
 
+/** Строка реестра всех записок (для администратора). */
+export interface RegistryMemo extends Memo {
+  author_name: string;
+  author_department?: string | null;
+  company?: string | null;
+  template_title?: string | null;
+}
+
+export interface RegistryFilter {
+  query: string;
+  /** "all" — любой статус. */
+  status: MemoStatus | "all";
+  /** "all" — любая компания, "none" — записки без бланка. */
+  company: string;
+  /** "all" — любой шаблон, "none" — записки без шаблона. */
+  template: string;
+}
+
+/** Отбор строк реестра; поиск — по номеру, названию, автору и отделу. */
+export function filterRegistry(rows: RegistryMemo[], f: RegistryFilter): RegistryMemo[] {
+  const words = f.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return rows.filter((m) => {
+    if (f.status !== "all" && m.status !== f.status) return false;
+    if (f.company !== "all" && (m.company ?? "none") !== f.company) return false;
+    if (f.template !== "all" && (m.template_title ?? "none") !== f.template) return false;
+    if (words.length === 0) return true;
+    const haystack = [m.number, m.title, m.author_name, m.author_department, m.template_title]
+      .filter(Boolean)
+      .join(" ")
+      .toLowerCase();
+    return words.every((w) => haystack.includes(w));
+  });
+}
+
 /** Поле записки вместе с подписью из схемы шаблона — её подставляет сервер. */
 export interface BodyField {
   name: string;
@@ -219,6 +253,12 @@ export interface PublicMemo {
 }
 
 // ─── подписи к состояниям ────────────────────────────────────────────────────
+/** Дата без времени, как её пишут в документах: 01.12.2026; пусто — «—». */
+export function formatDay(value?: string | null): string {
+  if (!value) return "—";
+  return new Date(value).toLocaleDateString("ru-RU");
+}
+
 export const MEMO_STATUS_LABEL: Record<MemoStatus, string> = {
   draft: "Черновик",
   submitted: "Отправлена",
@@ -283,6 +323,7 @@ export const memoApi = {
 
   incoming: () => api.get<Memo[]>(MEMOS.INCOMING).then((r) => r.data),
   outgoing: () => api.get<Memo[]>(MEMOS.OUTGOING).then((r) => r.data),
+  registry: () => api.get<RegistryMemo[]>(MEMOS.REGISTRY).then((r) => r.data),
   detail: (id: number) => api.get<MemoDetail>(MEMOS.DETAIL(id)).then((r) => r.data),
 
   decide: (stepId: number, approve: boolean, comment?: string) =>

@@ -1,4 +1,4 @@
-import { FileText, KeyRound, LogOut, Plus, Settings, Inbox } from "lucide-react";
+import { FileText, KeyRound, Library, LogOut, Plus, Settings, Inbox } from "lucide-react";
 import { useState } from "react";
 import { Link, NavLink, useLocation } from "react-router-dom";
 
@@ -54,6 +54,21 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 {label}
               </NavLink>
             ))}
+
+            {user?.role === "admin" && (
+              <NavLink
+                to="/registry"
+                className={({ isActive }) =>
+                  cn(
+                    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm transition-colors",
+                    isActive ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:bg-secondary",
+                  )
+                }
+              >
+                <Library className="h-4 w-4" />
+                Все записки
+              </NavLink>
+            )}
 
             {user?.role === "admin" && (
               <NavLink

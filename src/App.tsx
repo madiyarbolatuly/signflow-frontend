@@ -11,6 +11,7 @@ import Memos from "@/pages/Memos";
 import NewMemo from "@/pages/NewMemo";
 import NotFound from "@/pages/NotFound";
 import PublicSign from "@/pages/PublicSign";
+import Registry from "@/pages/Registry";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -45,6 +46,7 @@ export default function App() {
         <Route path="/memos/new" element={<Private><NewMemo /></Private>} />
         <Route path="/memos/:id" element={<Private><MemoDetail /></Private>} />
         <Route path="/admin" element={<Private adminOnly><Admin /></Private>} />
+        <Route path="/registry" element={<Private adminOnly><Registry /></Private>} />
 
         <Route path="*" element={<NotFound />} />
       </Routes>

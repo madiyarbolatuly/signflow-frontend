@@ -2,26 +2,13 @@ import { useQuery } from "@tanstack/react-query";
 import { FileText, Inbox, Plus } from "lucide-react";
 import { Link } from "react-router-dom";
 
+import { MemoStatusBadge } from "@/components/MemoStatusBadge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MEMO_STATUS_LABEL, memoApi, type Memo, type MemoStatus } from "@/services/signflow";
-
-const TONE: Record<MemoStatus, "default" | "secondary" | "destructive" | "outline"> = {
-  draft: "outline",
-  submitted: "secondary",
-  in_review: "default",
-  approved: "secondary",
-  rejected: "destructive",
-  recalled: "outline",
-};
-
-function formatDate(value?: string | null): string {
-  if (!value) return "—";
-  return new Date(value).toLocaleDateString("ru-RU");
-}
+import { formatDay, memoApi, type Memo } from "@/services/signflow";
 
 function MemoList({ items, empty }: { items: Memo[]; empty: string }) {
   if (items.length === 0) {
@@ -47,10 +34,10 @@ function MemoList({ items, empty }: { items: Memo[]; empty: string }) {
                   <div className="truncate font-medium">{memo.title}</div>
                   <div className="text-xs text-muted-foreground">
                     {memo.number ? `№ ${memo.number} · ` : ""}
-                    создана {formatDate(memo.created_at)}
+                    создана {formatDay(memo.created_at)}
                   </div>
                 </div>
-                <Badge variant={TONE[memo.status]}>{MEMO_STATUS_LABEL[memo.status]}</Badge>
+                <MemoStatusBadge status={memo.status} />
               </CardContent>
             </Card>
           </Link>
