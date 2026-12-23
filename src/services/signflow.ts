@@ -72,6 +72,14 @@ export interface Memo {
   completed_at?: string | null;
 }
 
+/** Записка, по которой сотрудник уже принял решение. */
+export interface DecidedMemo extends Memo {
+  author_name: string;
+  /** Его собственное решение; итог по записке — в `status`. */
+  decision: "approved" | "rejected";
+  decided_at: string;
+}
+
 /** Строка реестра всех записок (для администратора). */
 export interface RegistryMemo extends Memo {
   author_name: string;
@@ -325,6 +333,7 @@ export const memoApi = {
 
   incoming: () => api.get<Memo[]>(MEMOS.INCOMING).then((r) => r.data),
   outgoing: () => api.get<Memo[]>(MEMOS.OUTGOING).then((r) => r.data),
+  decided: () => api.get<DecidedMemo[]>(MEMOS.DECIDED).then((r) => r.data),
   registry: () => api.get<RegistryMemo[]>(MEMOS.REGISTRY).then((r) => r.data),
   detail: (id: number) => api.get<MemoDetail>(MEMOS.DETAIL(id)).then((r) => r.data),
 

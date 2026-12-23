@@ -14,6 +14,7 @@ export const MEMOS = {
   RENDER: `${API_BASE}/memos/render`,
   INCOMING: `${API_BASE}/memos/incoming`,
   OUTGOING: `${API_BASE}/memos/outgoing`,
+  DECIDED: `${API_BASE}/memos/decided`,
   // Реестр всех отправленных записок — только для администратора.
   REGISTRY: `${API_BASE}/memos/all`,
   DETAIL: (id: number) => `${API_BASE}/memos/${id}`,

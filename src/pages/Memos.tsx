@@ -10,7 +10,16 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { formatDay, memoApi, type Memo } from "@/services/signflow";
 
-function MemoList({ items, empty }: { items: Memo[]; empty: string }) {
+function MemoList<T extends Memo>({
+  items,
+  empty,
+  note = (memo) => `создана ${formatDay(memo.created_at)}`,
+}: {
+  items: T[];
+  empty: string;
+  /** Что написать под названием после номера. */
+  note?: (memo: T) => string;
+}) {
   if (items.length === 0) {
     return (
       <Card>
@@ -34,7 +43,7 @@ function MemoList({ items, empty }: { items: Memo[]; empty: string }) {
                   <div className="truncate font-medium">{memo.title}</div>
                   <div className="text-xs text-muted-foreground">
                     {memo.number ? `№ ${memo.number} · ` : ""}
-                    создана {formatDay(memo.created_at)}
+                    {note(memo)}
                   </div>
                 </div>
                 <MemoStatusBadge status={memo.status} />
@@ -50,6 +59,7 @@ function MemoList({ items, empty }: { items: Memo[]; empty: string }) {
 export default function Memos() {
   const incoming = useQuery({ queryKey: ["memos", "incoming"], queryFn: memoApi.incoming });
   const outgoing = useQuery({ queryKey: ["memos", "outgoing"], queryFn: memoApi.outgoing });
+  const decided = useQuery({ queryKey: ["memos", "decided"], queryFn: memoApi.decided });
 
   const mine = outgoing.data ?? [];
   const drafts = mine.filter((m) => m.status === "draft");
@@ -58,7 +68,7 @@ export default function Memos() {
     ["approved", "rejected", "recalled"].includes(m.status),
   );
 
-  const loading = incoming.isLoading || outgoing.isLoading;
+  const loading = incoming.isLoading || outgoing.isLoading || decided.isLoading;
 
   return (
     <div className="space-y-5">
@@ -79,7 +89,7 @@ export default function Memos() {
         </div>
       ) : (
         <Tabs defaultValue="incoming">
-          {/* Переносится на вторую строку: четыре вкладки шире телефона, и
+          {/* Переносится на вторую строку: вкладки шире телефона, и
               страница уезжала вбок вместе с открытыми поверх неё окнами. */}
           <TabsList className="h-auto flex-wrap justify-start">
             <TabsTrigger value="incoming">
@@ -90,6 +100,9 @@ export default function Memos() {
                 </Badge>
               ) : null}
             </TabsTrigger>
+            <TabsTrigger value="decided">
+              Рассмотренные мной ({decided.data?.length ?? 0})
+            </TabsTrigger>
             <TabsTrigger value="active">В работе ({active.length})</TabsTrigger>
             <TabsTrigger value="drafts">Черновики ({drafts.length})</TabsTrigger>
             <TabsTrigger value="done">Завершённые ({done.length})</TabsTrigger>
@@ -99,6 +112,17 @@ export default function Memos() {
             <MemoList
               items={incoming.data ?? []}
               empty="Ничего не ждёт вашего решения."
+            />
+          </TabsContent>
+          <TabsContent value="decided" className="mt-4">
+            <MemoList
+              items={decided.data ?? []}
+              empty="Здесь появятся записки, которые вы согласовали или отклонили."
+              note={(memo) =>
+                `${memo.author_name} · вы ${
+                  memo.decision === "approved" ? "согласовали" : "отклонили"
+                } ${formatDay(memo.decided_at)}`
+              }
             />
           </TabsContent>
           <TabsContent value="active" className="mt-4">
