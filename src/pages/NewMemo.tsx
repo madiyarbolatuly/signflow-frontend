@@ -45,6 +45,23 @@ const INPUT_TYPE: Partial<Record<TemplateField["type"], string>> = {
   month: "month",
 };
 
+/**
+ * Маршрут вслед за выбором ответственных: ушедшие из формы убираются,
+ * новые встают на первый уровень. Остальное, что собрал автор, не трогаем.
+ */
+function syncRoute(route: LevelSpec[], before: string[], after: string[]): LevelSpec[] {
+  const gone = new Set(before.filter((id) => !after.includes(id)));
+  const next = route.map((level) => ({
+    ...level,
+    signers: level.signers.filter((s) => !s.user_id || !gone.has(s.user_id)),
+  }));
+  const present = new Set(next.flatMap((level) => level.signers.map((s) => s.user_id)));
+  const added = [...new Set(after)].filter((id) => !present.has(id));
+  if (added.length === 0) return next;
+  const [first = { policy: "all" as const, signers: [] }, ...rest] = next;
+  return [{ ...first, signers: [...first.signers, ...added.map((id) => ({ user_id: id }))] }, ...rest];
+}
+
 export default function NewMemo() {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -91,6 +108,40 @@ export default function NewMemo() {
     if (!addresseeEdited) setAddressee(defaultAddressee(company, template));
   }, [company, template, addresseeEdited]);
 
+  // Ответственные обходного листа — они же согласующие.
+  const employeeNames = useMemo(
+    () => (template?.body_schema?.fields ?? []).filter((f) => f.type === "employee").map((f) => f.name),
+    [template],
+  );
+  const idsIn = (from: Record<string, string>) =>
+    employeeNames.map((name) => from[name]).filter(Boolean);
+  const setEmployees = (patch: Record<string, string>) => {
+    const next = { ...values, ...patch };
+    setValues(next);
+    setRoute((current) => syncRoute(current, idsIn(values), idsIn(next)));
+  };
+
+  const suggested = useQuery({
+    queryKey: ["suggested-signers", templateId, companyId],
+    queryFn: () => memoApi.suggestedSigners(Number(templateId), companyId ? Number(companyId) : null),
+    enabled: employeeNames.length > 0,
+  });
+  // Что подставлено само: при смене компании такое заменяется, а выбранное
+  // автором остаётся.
+  const [autoFilled, setAutoFilled] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!suggested.data) return;
+    const patch = Object.fromEntries(
+      employeeNames
+        .filter((name) => !values[name] || values[name] === autoFilled[name])
+        .map((name) => [name, suggested.data[name] ?? ""]),
+    );
+    if (Object.entries(patch).some(([name, id]) => (values[name] ?? "") !== id)) setEmployees(patch);
+    setAutoFilled(suggested.data);
+    // Только когда пришла новая подсказка, а не на каждый выбор в форме.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [suggested.data]);
+
   const pickTemplate = (id: string) => {
     setTemplateId(id);
     const chosen = templates.data?.find((t) => String(t.id) === id);
@@ -98,7 +149,9 @@ export default function NewMemo() {
     // другого шаблона. Написанное автором выбор шаблона не затирает.
     const titleIsAuto = !title.trim() || templates.data?.some((t) => t.title === title);
     if (chosen && titleIsAuto) setTitle(chosen.title);
+    setRoute((current) => syncRoute(current, idsIn(values), []));
     setValues({});
+    setAutoFilled({});
   };
 
   // В тело идёт ровно то, что показал предпросмотр: без пустых полей.
@@ -138,6 +191,8 @@ export default function NewMemo() {
   });
 
   const isLetter = Boolean(template?.text_template);
+  // На обходном листе нет «Кому».
+  const hasAddressee = isLetter && !template?.body_schema?.checklist;
 
   const missingRequired = fields
     .filter((f) => f.required && !(values[f.name] || "").trim())
@@ -157,6 +212,20 @@ export default function NewMemo() {
   const requiredAttachment = template?.body_schema?.required_attachment;
   const missingAttachment = Boolean(requiredAttachment) && files.length === 0;
 
+  // Те же правила, что на сервере: без ответственного в маршруте его строка
+  // осталась бы пустой, а «достаточно одного» оставило бы пустыми остальные.
+  const unrouted = fields
+    .filter((f) => f.type === "employee" && values[f.name])
+    .filter(
+      (f) =>
+        !route.some(
+          (level) =>
+            level.signers.some((s) => s.user_id === values[f.name]) &&
+            (level.policy === "all" || level.signers.length === 1),
+        ),
+    )
+    .map((f) => f.label);
+
   const emptyLevels = route.some((level) => level.signers.length === 0);
   const canSubmit =
     title.trim().length > 0 &&
@@ -164,6 +233,7 @@ export default function NewMemo() {
     !emptyLevels &&
     missingRequired.length === 0 &&
     !hasFieldErrors &&
+    unrouted.length === 0 &&
     !missingAttachment;
 
   const submit = async () => {
@@ -173,7 +243,7 @@ export default function NewMemo() {
         title: title.trim(),
         template_id: template ? template.id : null,
         body,
-        addressee: isLetter ? addressee.trim() || null : null,
+        addressee: hasAddressee ? addressee.trim() || null : null,
         company_id: company ? company.id : null,
       });
 
@@ -255,12 +325,14 @@ export default function NewMemo() {
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    Шапка бланка и адресат берутся из реквизитов компании.
+                    {hasAddressee
+                      ? "Шапка бланка и адресат берутся из реквизитов компании."
+                      : "Шапка бланка берётся из реквизитов компании."}
                   </p>
                 </div>
               )}
 
-              {isLetter && (
+              {hasAddressee && (
                 <div className="space-y-1.5">
                   <Label htmlFor="addressee">Кому</Label>
                   <Textarea
@@ -303,6 +375,23 @@ export default function NewMemo() {
                       value={values[field.name] || ""}
                       onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
                     />
+                  ) : field.type === "employee" ? (
+                    <Select
+                      value={values[field.name] || ""}
+                      onValueChange={(id) => setEmployees({ [field.name]: id })}
+                    >
+                      <SelectTrigger id={field.name}>
+                        <SelectValue placeholder="Выберите ответственного" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {(directory.data ?? []).map((u) => (
+                          <SelectItem key={u.id} value={u.id}>
+                            {u.full_name}
+                            {u.position ? ` — ${u.position}` : ""}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   ) : field.type === "select" ? (
                     <Select
                       value={values[field.name] || ""}
@@ -391,6 +480,8 @@ export default function NewMemo() {
               <CardDescription>
                 Уровни проходятся по очереди. Несколько человек на одном уровне получают
                 задание одновременно.
+                {employeeNames.length > 0 &&
+                  " Ответственные из обходного листа добавляются сюда сами."}
               </CardDescription>
             </CardHeader>
             <CardContent>
@@ -437,7 +528,11 @@ export default function NewMemo() {
         </aside>
       </div>
 
-      {(missingRequired.length > 0 || emptyLevels || hasFieldErrors || missingAttachment) && (
+      {(missingRequired.length > 0 ||
+        emptyLevels ||
+        hasFieldErrors ||
+        unrouted.length > 0 ||
+        missingAttachment) && (
         // Текст — основным цветом, а не `text-warning-foreground`: тот
         // рассчитан на сплошную жёлтую заливку и в светлой теме белый, а
         // здесь фон жёлтый лишь на 10 % — белое на почти белом не читалось.
@@ -453,6 +548,9 @@ export default function NewMemo() {
               missingRequired.length > 0 ? `заполните «${missingRequired.join("», «")}»` : null,
               hasFieldErrors ? "исправьте поля, отмеченные красным" : null,
               missingAttachment ? `приложите файл: ${requiredAttachment}` : null,
+              unrouted.length > 0
+                ? `в маршруте должны подписать все ответственные: «${unrouted.join("», «")}»`
+                : null,
               emptyLevels ? "добавьте согласующих в каждый уровень" : null,
             ]
               .filter(Boolean)

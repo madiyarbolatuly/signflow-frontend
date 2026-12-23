@@ -1,7 +1,7 @@
 import { COMPANIES } from "@/config/api";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Letterhead, MemoDocument } from "@/services/signflow";
+import type { ChecklistRow, Letterhead, MemoDocument } from "@/services/signflow";
 
 export interface PaperField {
   name: string;
@@ -63,6 +63,8 @@ export function MemoPaper({
     >
       {document?.kind === "letter" ? (
         <LetterSheet document={document} number={number} />
+      ) : document?.kind === "checklist" ? (
+        <ChecklistSheet document={document} number={number} />
       ) : (
         <TableSheet
           number={number}
@@ -256,31 +258,169 @@ function LetterSheet({ document, number }: { document: MemoDocument; number?: st
       {/* Низ бланка — справа, как на бумаге: дата, под ней подпись. */}
       <div className="mt-[12%] ml-auto flex w-[15rem] max-w-full flex-col items-stretch gap-4">
         <span className="text-right">{document.date}</span>
-        {document.stamp ? (
-          // Штамп электронной подписи — тот же, что в PDF.
-          <div className="border-2 border-primary text-primary">
-            <div className="border-b border-primary px-2 py-1 text-center text-[9px] font-bold uppercase leading-tight">
-              Документ подписан
-              <br />
-              простой электронной подписью
-            </div>
-            <div className="space-y-0.5 px-2 py-1.5 text-[11px] leading-tight">
-              <div>Владелец: {document.stamp.name}</div>
-              <div>
-                Подписан: {document.stamp.at} ({document.stamp.zone})
-              </div>
-              <div>Система: УчетЭДО</div>
-            </div>
-          </div>
-        ) : (
-          <div className="border-2 border-dashed border-muted-foreground/40 px-2 py-2 text-center text-[11px] leading-snug text-muted-foreground">
-            Электронная подпись
-            <br />
-            появится после отправки
-          </div>
-        )}
+        <StampBox stamp={document.stamp} />
       </div>
     </>
+  );
+}
+
+/** Штамп электронной подписи — тот же, что в PDF; до отправки — место под него. */
+function StampBox({ stamp }: { stamp: MemoDocument["stamp"] }) {
+  return stamp ? (
+    <div className="border-2 border-primary text-primary">
+      <div className="border-b border-primary px-2 py-1 text-center text-[9px] font-bold uppercase leading-tight">
+        Документ подписан
+        <br />
+        простой электронной подписью
+      </div>
+      <div className="space-y-0.5 px-2 py-1.5 text-[11px] leading-tight">
+        <div>Владелец: {stamp.name}</div>
+        <div>
+          Подписан: {stamp.at} ({stamp.zone})
+        </div>
+        <div>Система: УчетЭДО</div>
+      </div>
+    </div>
+  ) : (
+    <div className="border-2 border-dashed border-muted-foreground/40 px-2 py-2 text-center text-[11px] leading-snug text-muted-foreground">
+      Электронная подпись
+      <br />
+      появится после отправки
+    </div>
+  );
+}
+
+/** Пустая отметка до решения — прочерка нет, как на незаполненном бланке. */
+function RowMark({ row }: { row: ChecklistRow }) {
+  if (!row.mark) return null;
+  return (
+    <span className={row.status === "rejected" ? "font-bold text-destructive" : undefined}>
+      {row.mark}
+    </span>
+  );
+}
+
+function RowSignature({ row }: { row: ChecklistRow }) {
+  if (!row.signed_at) return null;
+  return (
+    <>
+      <span className="text-primary">подписано ПЭП</span> {row.signed_at}
+    </>
+  );
+}
+
+/**
+ * Обходной лист — как `_checklist_flowables` в PDF.
+ *
+ * Шесть столбцов бланка помещаются только на широком листе. На телефоне и в
+ * узком предпросмотре та же строка разворачивается в столбик, поэтому
+ * условие — ширина самого листа, а не экрана.
+ */
+function ChecklistSheet({ document, number }: { document: MemoDocument; number?: string | null }) {
+  const cell = "border border-foreground/40 px-1.5 py-1 align-top break-words";
+  return (
+    <div className="[container-type:inline-size]">
+      {document.letterhead && <LetterheadBlock letterhead={document.letterhead} />}
+
+      <div className="text-center">
+        <h2 className="text-[17px] font-bold">{document.doc_title}</h2>
+        <p className="text-[11px] text-muted-foreground">
+          {number ? `рег. № ${number}` : "номер будет присвоен при отправке"}
+        </p>
+      </div>
+
+      <div className="mt-4 space-y-0.5">
+        {document.header_fields.map((field) => (
+          <p key={field.label} className="break-words">
+            <span className="font-bold">{field.label}:</span> <WithGaps text={field.display} />
+          </p>
+        ))}
+      </div>
+
+      <table className="mt-4 hidden w-full table-fixed border-collapse text-[12px] leading-tight [@container(min-width:480px)]:table">
+        <thead>
+          <tr className="bg-muted">
+            {(
+              [
+                ["№", "w-[5%]"],
+                ["Отдел", "w-[21%]"],
+                ["Ответственное лицо", "w-[18%]"],
+                ["Что сдаем / проверяем", "w-[26%]"],
+                ["Отметка о сдаче", "w-[15%]"],
+                ["Подпись / дата", "w-[15%]"],
+              ] as const
+            ).map(([title, width]) => (
+              <th key={title} className={cn(cell, width, "text-center align-middle font-bold")}>
+                {title}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {document.checklist.map((row, index) => (
+            <tr key={index}>
+              <td className={cn(cell, "text-center")}>{index + 1}</td>
+              <td className={cell}>{row.department}</td>
+              <td className={cell}>
+                <WithGaps text={row.person} />
+              </td>
+              <td className={cell}>
+                {row.items.map((line, i) => (
+                  <div key={i}>{line}</div>
+                ))}
+              </td>
+              <td className={cell}>
+                <RowMark row={row} />
+              </td>
+              <td className={cn(cell, "text-center")}>
+                <RowSignature row={row} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <ol className="mt-4 space-y-2 text-[12px] leading-snug [@container(min-width:480px)]:hidden">
+        {document.checklist.map((row, index) => (
+          <li key={index} className="break-words border border-foreground/40 px-2 py-1.5">
+            <p className="font-bold">
+              {index + 1}. {row.department}
+            </p>
+            <p>
+              <WithGaps text={row.person} />
+            </p>
+            <div className="mt-1 text-muted-foreground">
+              {row.items.map((line, i) => (
+                <div key={i}>{line}</div>
+              ))}
+            </div>
+            {row.mark && (
+              <p className="mt-1">
+                <RowMark row={row} /> · <RowSignature row={row} />
+              </p>
+            )}
+          </li>
+        ))}
+      </ol>
+
+      <div className="mt-4 space-y-1">
+        {document.paragraphs.map((paragraph, index) => (
+          <p key={index} className="break-words">
+            {paragraph}
+          </p>
+        ))}
+      </div>
+
+      <div className="mt-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <p className="font-bold">Подпись работника:</p>
+          <p>Дата: {document.date}</p>
+        </div>
+        <div className="w-[15rem] max-w-full">
+          <StampBox stamp={document.stamp} />
+        </div>
+      </div>
+    </div>
   );
 }
 

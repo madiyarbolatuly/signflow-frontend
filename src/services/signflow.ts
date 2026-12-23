@@ -156,7 +156,9 @@ export interface BodyField {
  * PDF; экран только раскладывает готовое.
  */
 export interface MemoDocument {
-  kind: "letter";
+  /** «checklist» — обходной лист: вместо «Кому» и «от» таблица отделов. */
+  kind: "letter" | "checklist";
+  checklist: ChecklistRow[];
   /** Фирменная шапка выбранной компании. Нет — документ без шапки. */
   letterhead?: Letterhead | null;
   addressee: string[];
@@ -168,6 +170,16 @@ export interface MemoDocument {
   signer: string;
   /** Штамп электронной подписи автора — есть у отправленного документа. */
   stamp?: { name: string; at: string; zone: string } | null;
+}
+
+/** Строка обходного листа. Отметка и подпись — из решения ответственного. */
+export interface ChecklistRow {
+  department: string;
+  person: string;
+  items: string[];
+  status?: "approved" | "rejected" | null;
+  mark: string;
+  signed_at: string;
 }
 
 export interface Letterhead {
@@ -227,8 +239,11 @@ export interface Attachment {
 export interface TemplateField {
   name: string;
   label: string;
-  /** money — сумма в тенге (в тексте прописью), month — месяц и год. */
-  type: "text" | "textarea" | "date" | "number" | "select" | "money" | "month";
+  /**
+   * money — сумма в тенге (в тексте прописью), month — месяц и год,
+   * employee — сотрудник из справочника (значение — его идентификатор).
+   */
+  type: "text" | "textarea" | "date" | "number" | "select" | "money" | "month" | "employee";
   required?: boolean;
   options?: string[];
   /** Формат значения (регулярное выражение) и подсказка к нему — например, IBAN. */
@@ -246,6 +261,8 @@ export interface Template {
     fields?: TemplateField[];
     doc_title?: string;
     addressee?: string[];
+    /** Есть — документ печатается таблицей отделов (обходной лист). */
+    checklist?: { field: string; items: string }[];
     /** Что обязательно приложить — без файла документ не отправить. */
     required_attachment?: string | null;
   };
@@ -354,6 +371,14 @@ export const memoApi = {
 
   submit: (id: number, route: LevelSpec[], executors: SignerSpec[]) =>
     api.post<MemoDetail>(MEMOS.SUBMIT(id), { route, executors }).then((r) => r.data),
+
+  /** Ответственные из прошлого обходного листа компании: поле → сотрудник. */
+  suggestedSigners: (templateId: number, companyId: number | null) =>
+    api
+      .get<Record<string, string>>(MEMOS.SUGGESTED_SIGNERS, {
+        params: { template_id: templateId, company_id: companyId },
+      })
+      .then((r) => r.data),
 
   recall: (id: number) => api.post<Memo>(MEMOS.RECALL(id)).then((r) => r.data),
   /** Только администратор; сервер проверяет роль сам. */
