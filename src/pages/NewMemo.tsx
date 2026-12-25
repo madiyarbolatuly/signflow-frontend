@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { Paperclip, Send, TriangleAlert, X } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { ExecutorPicker } from "@/components/ExecutorPicker";
@@ -62,6 +62,20 @@ function syncRoute(route: LevelSpec[], before: string[], after: string[]): Level
   return [{ ...first, signers: [...first.signers, ...added.map((id) => ({ user_id: id }))] }, ...rest];
 }
 
+/**
+ * Предел на один файл. Сервер принимает 25 МБ, но столько же пропускает nginx
+ * на весь запрос вместе с обёрткой формы, поэтому здесь чуть меньше.
+ */
+const MAX_FILE_MB = 24;
+
+const fileSize = (bytes: number) =>
+  bytes < 1024 * 1024
+    ? `${Math.ceil(bytes / 1024)} КБ`
+    : `${(bytes / 1024 / 1024).toFixed(1).replace(".", ",")} МБ`;
+
+const sameFile = (a: File, b: File) =>
+  a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+
 export default function NewMemo() {
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -82,6 +96,7 @@ export default function NewMemo() {
   const [addressee, setAddressee] = useState("");
   const [addresseeEdited, setAddresseeEdited] = useState(false);
   const [files, setFiles] = useState<File[]>([]);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [route, setRoute] = useState<LevelSpec[]>([{ policy: "all", signers: [] }]);
   const [executors, setExecutors] = useState<SignerSpec[]>([]);
   const [busy, setBusy] = useState(false);
@@ -236,6 +251,27 @@ export default function NewMemo() {
     unrouted.length === 0 &&
     !missingAttachment;
 
+  /** Добавляет к уже выбранным: файлы часто лежат в разных папках. */
+  const addFiles = (picked: File[]) => {
+    const rejected = picked.filter((f) => f.size === 0 || f.size > MAX_FILE_MB * 1024 * 1024);
+    // Проверка до отправки: отказ сервера на пятом файле оставил бы черновик
+    // с четырьмя.
+    if (rejected.length > 0) {
+      toast({
+        variant: "destructive",
+        title: "Не все файлы добавлены",
+        description: rejected
+          .map((f) => `${f.name} — ${f.size === 0 ? "пустой" : `больше ${MAX_FILE_MB} МБ`}`)
+          .join("; "),
+      });
+    }
+    setFiles((current) =>
+      picked
+        .filter((f) => !rejected.includes(f))
+        .reduce((all, f) => (all.some((x) => sameFile(x, f)) ? all : [...all, f]), current),
+    );
+  };
+
   const submit = async () => {
     setBusy(true);
     try {
@@ -276,7 +312,7 @@ export default function NewMemo() {
     <div className="space-y-5">
       <h1 className="text-2xl font-semibold">Новый документ</h1>
 
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div className="space-y-5">
           <Card>
             <CardHeader>
@@ -445,23 +481,50 @@ export default function NewMemo() {
                     Обязательно приложите: {requiredAttachment}.
                   </p>
                 )}
-                <Input
+                {/* Само поле скрыто: после добавления оно очищается и писало бы
+                    «файл не выбран» над списком выбранных. */}
+                <input
+                  ref={fileInput}
                   id="files"
                   type="file"
                   multiple
-                  onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+                  tabIndex={-1}
+                  className="sr-only"
+                  onChange={(e) => {
+                    addFiles(Array.from(e.target.files ?? []));
+                    e.target.value = "";
+                  }}
                 />
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() => fileInput.current?.click()}
+                  >
+                    <Paperclip className="mr-2 h-4 w-4" />
+                    {files.length > 0 ? "Добавить ещё" : "Добавить файлы"}
+                  </Button>
+                  <span className="text-xs text-muted-foreground">
+                    {files.length > 0
+                      ? `Выбрано: ${files.length}, всего ${fileSize(files.reduce((sum, f) => sum + f.size, 0))}`
+                      : `Можно несколько, каждый до ${MAX_FILE_MB} МБ`}
+                  </span>
+                </div>
                 {files.length > 0 && (
                   <ul className="space-y-1 pt-1">
                     {files.map((file, index) => (
                       <li key={index} className="flex items-center gap-2 text-sm text-muted-foreground">
-                        <Paperclip className="h-3.5 w-3.5" />
-                        <span className="truncate">{file.name}</span>
+                        <Paperclip className="h-3.5 w-3.5 shrink-0" />
+                        <span className="min-w-0 truncate">{file.name}</span>
+                        <span className="shrink-0 text-xs">{fileSize(file.size)}</span>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon"
-                          className="h-6 w-6"
+                          className="h-6 w-6 shrink-0"
+                          disabled={busy}
+                          aria-label={`Убрать файл ${file.name}`}
                           onClick={() => setFiles((p) => p.filter((_, i) => i !== index))}
                         >
                           <X className="h-3 w-3" />

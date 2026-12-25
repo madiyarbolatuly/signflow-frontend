@@ -91,7 +91,7 @@ export function RouteBuilder({
                     value={level.policy}
                     onValueChange={(policy) => update(index, { policy: policy as GroupPolicy })}
                   >
-                    <SelectTrigger className="h-8 w-[220px]">
+                    <SelectTrigger className="h-8 w-[170px] sm:w-[220px]">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
