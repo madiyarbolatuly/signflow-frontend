@@ -156,9 +156,15 @@ export interface BodyField {
  * PDF; экран только раскладывает готовое.
  */
 export interface MemoDocument {
-  /** «checklist» — обходной лист: вместо «Кому» и «от» таблица отделов. */
-  kind: "letter" | "checklist";
+  /**
+   * «checklist» — обходной лист: вместо «Кому» и «от» таблица отделов.
+   * «memo» — служебная записка: «Дата / Кому / От кого / Тема» таблицей
+   * (она в `header_fields`).
+   */
+  kind: "letter" | "checklist" | "memo";
   checklist: ChecklistRow[];
+  /** Таблица под текстом: список ТМЦ, точек интернета. */
+  table?: { columns: string[]; rows: string[][] } | null;
   /** Фирменная шапка выбранной компании. Нет — документ без шапки. */
   letterhead?: Letterhead | null;
   addressee: string[];
@@ -236,15 +242,38 @@ export interface Attachment {
   file_hash?: string | null;
 }
 
+export interface TableColumn {
+  name: string;
+  label: string;
+  type?: "text" | "number" | "money";
+}
+
+/** Строка поля-таблицы: имя столбца → введённое значение. */
+export type TableRowValue = Record<string, string>;
+
 export interface TemplateField {
   name: string;
   label: string;
   /**
    * money — сумма в тенге (в тексте прописью), month — месяц и год,
-   * employee — сотрудник из справочника (значение — его идентификатор).
+   * employee — сотрудник из справочника (значение — его идентификатор),
+   * table — строки со столбцами `columns` (значение — массив объектов).
    */
-  type: "text" | "textarea" | "date" | "number" | "select" | "money" | "month" | "employee";
+  type:
+    | "text"
+    | "textarea"
+    | "date"
+    | "number"
+    | "select"
+    | "money"
+    | "month"
+    | "employee"
+    | "table";
   required?: boolean;
+  /** Столбцы таблицы — только у `table`. */
+  columns?: TableColumn[];
+  /** Пример заполнения: показывается в пустом поле. */
+  hint?: string | null;
   options?: string[];
   /** Формат значения (регулярное выражение) и подсказка к нему — например, IBAN. */
   pattern?: string | null;
@@ -261,6 +290,11 @@ export interface Template {
     fields?: TemplateField[];
     doc_title?: string;
     addressee?: string[];
+    /**
+     * Кому адресована записка, если не директору компании: должность, по
+     * которой в справочнике находится сам человек.
+     */
+    addressee_position?: string | null;
     /** Есть — документ печатается таблицей отделов (обходной лист). */
     checklist?: { field: string; items: string }[];
     /** Что обязательно приложить — без файла документ не отправить. */

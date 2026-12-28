@@ -6,6 +6,7 @@ import { useNavigate } from "react-router-dom";
 import { ExecutorPicker } from "@/components/ExecutorPicker";
 import { MemoPaper, type PaperField } from "@/components/MemoPaper";
 import { RouteBuilder } from "@/components/RouteBuilder";
+import { TableField } from "@/components/TableField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -28,12 +29,36 @@ import {
   type Company,
   type LevelSpec,
   type SignerSpec,
+  type TableRowValue,
   type Template,
   type TemplateField,
+  type User,
 } from "@/services/signflow";
 
-/** «Кому» по умолчанию: директор выбранной компании, иначе адресат из шаблона. */
-function defaultAddressee(company?: Company, template?: Template): string {
+/** «Иванов Иван Иванович» → «Иванов И. И.» */
+const shortName = (fullName: string) => {
+  const [surname = "", ...rest] = fullName.trim().split(/\s+/);
+  return [surname, ...rest.slice(0, 2).map((part) => `${part[0]}.`)].join(" ");
+};
+
+/**
+ * «Кому» по умолчанию: директор выбранной компании, иначе адресат из шаблона.
+ * Записки о деньгах идут человеку на определённой должности — его фамилия
+ * берётся из справочника, поэтому смена человека ничего не ломает.
+ */
+function defaultAddressee(
+  company?: Company,
+  template?: Template,
+  directory: User[] = [],
+): string {
+  const position = template?.body_schema?.addressee_position?.toLowerCase();
+  if (position) {
+    const person = directory.find((u) => u.position?.trim().toLowerCase() === position);
+    return [
+      ...(template?.body_schema?.addressee ?? []),
+      ...(person ? [shortName(person.full_name)] : []),
+    ].join("\n");
+  }
   const lines = company?.addressee?.length ? company.addressee : template?.body_schema?.addressee;
   return (lines ?? []).join("\n");
 }
@@ -88,6 +113,8 @@ export default function NewMemo() {
   const [templateId, setTemplateId] = useState<string>("");
   const [title, setTitle] = useState("");
   const [values, setValues] = useState<Record<string, string>>({});
+  // Поля-таблицы отдельно: у них значение — строки, а не текст.
+  const [tables, setTables] = useState<Record<string, TableRowValue[]>>({});
   // Компания — чей бланк: шапка и адресат «Кому». По умолчанию — компания
   // из отдела сотрудника.
   const [companyId, setCompanyId] = useState<string>("");
@@ -120,8 +147,8 @@ export default function NewMemo() {
 
   // Адресат следует за компанией и шаблоном, пока автор не вписал свой.
   useEffect(() => {
-    if (!addresseeEdited) setAddressee(defaultAddressee(company, template));
-  }, [company, template, addresseeEdited]);
+    if (!addresseeEdited) setAddressee(defaultAddressee(company, template, directory.data));
+  }, [company, template, addresseeEdited, directory.data]);
 
   // Ответственные обходного листа — они же согласующие.
   const employeeNames = useMemo(
@@ -166,18 +193,24 @@ export default function NewMemo() {
     if (chosen && titleIsAuto) setTitle(chosen.title);
     setRoute((current) => syncRoute(current, idsIn(values), []));
     setValues({});
+    setTables({});
     setAutoFilled({});
   };
 
   // В тело идёт ровно то, что показал предпросмотр: без пустых полей.
   const body = useMemo(
     () =>
-      Object.fromEntries(
-        Object.entries(values)
-          .map(([name, value]) => [name, value.trim()])
-          .filter(([, value]) => value.length > 0),
+      Object.fromEntries<string | TableRowValue[]>(
+        [
+          ...Object.entries(values).map(([name, value]) => [name, value.trim()] as const),
+          // Нетронутые строки таблицы в документ не идут.
+          ...Object.entries(tables).map(
+            ([name, rows]) =>
+              [name, rows.filter((row) => Object.values(row).some((cell) => cell.trim()))] as const,
+          ),
+        ].filter(([, value]) => value.length > 0),
       ),
-    [values],
+    [values, tables],
   );
 
   // Лист предпросмотра строит сервер — тем же кодом, что PDF. Запрос уходит
@@ -210,7 +243,7 @@ export default function NewMemo() {
   const hasAddressee = isLetter && !template?.body_schema?.checklist;
 
   const missingRequired = fields
-    .filter((f) => f.required && !(values[f.name] || "").trim())
+    .filter((f) => f.required && !body[f.name])
     .map((f) => f.label);
 
   const previewFields: PaperField[] = preview.data?.fields ?? [];
@@ -219,7 +252,7 @@ export default function NewMemo() {
   // при сохранении. Показываются только для того, что сейчас в форме.
   const fieldErrors = Object.fromEntries(
     (preview.data?.fields ?? [])
-      .filter((f) => f.error && (values[f.name] || "").trim())
+      .filter((f) => f.error && body[f.name])
       .map((f) => [f.name, f.error as string]),
   );
   const hasFieldErrors = Object.keys(fieldErrors).length > 0;
@@ -361,7 +394,7 @@ export default function NewMemo() {
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground">
-                    {hasAddressee
+                    {hasAddressee && !template?.body_schema?.addressee_position
                       ? "Шапка бланка и адресат берутся из реквизитов компании."
                       : "Шапка бланка берётся из реквизитов компании."}
                   </p>
@@ -390,7 +423,7 @@ export default function NewMemo() {
                           className="underline underline-offset-2 hover:text-foreground"
                           onClick={() => setAddresseeEdited(false)}
                         >
-                          Вернуть адресата компании
+                          Вернуть прежнего адресата
                         </button>
                       </>
                     )}
@@ -405,9 +438,17 @@ export default function NewMemo() {
                     {field.required && <span className="ml-1 text-destructive">*</span>}
                   </Label>
 
-                  {field.type === "textarea" ? (
+                  {field.type === "table" ? (
+                    <TableField
+                      id={field.name}
+                      columns={field.columns ?? []}
+                      value={tables[field.name] ?? []}
+                      onChange={(rows) => setTables((p) => ({ ...p, [field.name]: rows }))}
+                    />
+                  ) : field.type === "textarea" ? (
                     <Textarea
                       id={field.name}
+                      placeholder={field.hint ?? undefined}
                       value={values[field.name] || ""}
                       onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
                     />
@@ -455,9 +496,7 @@ export default function NewMemo() {
                           ? "например, 150 000"
                           : field.type === "month"
                             ? "ГГГГ-ММ"
-                            : field.pattern_hint
-                              ? field.pattern_hint
-                              : undefined
+                            : (field.pattern_hint ?? field.hint ?? undefined)
                       }
                       aria-invalid={Boolean(fieldErrors[field.name])}
                       className={fieldErrors[field.name] ? "border-destructive" : undefined}

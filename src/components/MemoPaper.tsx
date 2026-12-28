@@ -65,6 +65,8 @@ export function MemoPaper({
         <LetterSheet document={document} number={number} />
       ) : document?.kind === "checklist" ? (
         <ChecklistSheet document={document} number={number} />
+      ) : document?.kind === "memo" ? (
+        <MemoSheet document={document} number={number} />
       ) : (
         <TableSheet
           number={number}
@@ -421,6 +423,87 @@ function ChecklistSheet({ document, number }: { document: MemoDocument; number?:
         </div>
       </div>
     </div>
+  );
+}
+
+/**
+ * Служебная записка — как `_memo_form_flowables` в PDF: таблица «Дата / Кому /
+ * От кого / Тема», текст, таблица под ним, внизу должность, фамилия и штамп.
+ */
+function MemoSheet({ document, number }: { document: MemoDocument; number?: string | null }) {
+  // На телефоне мельче и теснее: иначе «Касательно» и «Количество» рвутся.
+  const cell =
+    "border border-foreground/60 px-1 py-1 align-top break-words text-[13px] sm:px-2 sm:text-[15px]";
+  return (
+    <>
+      {document.letterhead && <LetterheadBlock letterhead={document.letterhead} />}
+
+      <div className="mt-[4%] text-center">
+        <h2 className="text-[17px] font-bold">{document.doc_title}</h2>
+        <p className="mt-0.5 text-[11px] text-muted-foreground">
+          {number ? `рег. № ${number}` : "номер будет присвоен при отправке"}
+        </p>
+      </div>
+
+      <table className="mt-5 w-full table-fixed border-collapse">
+        <tbody>
+          {document.header_fields.map((field) => (
+            <tr key={field.label}>
+              <td className={cn(cell, "w-[30%]")}>{field.label}</td>
+              <td className={cell}>
+                <WithGaps text={field.display} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+
+      <div className="mt-6 space-y-2 leading-[1.7]">
+        {document.paragraphs.map((paragraph, index) => (
+          <p key={index} className="break-words text-justify indent-[2.5em]">
+            <WithGaps text={paragraph} />
+          </p>
+        ))}
+      </div>
+
+      {document.table && (
+        <table className="mt-4 w-full table-fixed border-collapse">
+          <thead>
+            <tr>
+              {document.table.columns.map((column, index) => (
+                <th key={column} className={cn(cell, "text-center font-bold", index === 0 && "w-[40%]")}>
+                  {column}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {document.table.rows.map((row, index) => (
+              <tr key={index}>
+                {row.map((value, i) => (
+                  <td key={i} className={cn(cell, i > 0 && "text-center")}>
+                    <WithGaps text={value} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+
+      <div className="mt-[8%] flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 flex-1 basis-[10rem] font-bold">
+          {document.sender.map((item, index) => (
+            <p key={index} className="break-words">
+              {item.value}
+            </p>
+          ))}
+        </div>
+        <div className="w-[15rem] max-w-full">
+          <StampBox stamp={document.stamp} />
+        </div>
+      </div>
+    </>
   );
 }
 
