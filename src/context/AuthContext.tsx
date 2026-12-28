@@ -1,5 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 
+import { queryClient } from "@/lib/queryClient";
 import { TOKEN_KEY } from "@/services/apiclient";
 import { authApi, type Me } from "@/services/signflow";
 
@@ -44,6 +45,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const { access_token } = await authApi.login(email, password);
     localStorage.setItem(TOKEN_KEY, access_token);
     const me = await authApi.me();
+    // За одним компьютером работают разные люди: чужие списки не должны
+    // показаться даже на миг.
+    queryClient.clear();
     setUser(me);
     // Окно — сразу после входа, а не при каждой перезагрузке страницы:
     // смена пароля предлагается, но не навязывается.
@@ -52,6 +56,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(() => {
     localStorage.removeItem(TOKEN_KEY);
+    queryClient.clear();
     setUser(null);
     setPasswordPrompt(false);
   }, []);

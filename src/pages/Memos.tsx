@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { LIVE_MS } from "@/lib/queryClient";
 import { formatDay, memoApi, type Memo } from "@/services/signflow";
 
 function MemoList<T extends Memo>({
@@ -56,11 +57,14 @@ function MemoList<T extends Memo>({
   );
 }
 
+// Записки присылают и подписывают другие люди: списки следят за этим сами.
+const live = { refetchInterval: LIVE_MS };
+
 export default function Memos() {
-  const incoming = useQuery({ queryKey: ["memos", "incoming"], queryFn: memoApi.incoming });
-  const outgoing = useQuery({ queryKey: ["memos", "outgoing"], queryFn: memoApi.outgoing });
-  const decided = useQuery({ queryKey: ["memos", "decided"], queryFn: memoApi.decided });
-  const assigned = useQuery({ queryKey: ["memos", "assigned"], queryFn: memoApi.assigned });
+  const incoming = useQuery({ queryKey: ["memos", "incoming"], queryFn: memoApi.incoming, ...live });
+  const outgoing = useQuery({ queryKey: ["memos", "outgoing"], queryFn: memoApi.outgoing, ...live });
+  const decided = useQuery({ queryKey: ["memos", "decided"], queryFn: memoApi.decided, ...live });
+  const assigned = useQuery({ queryKey: ["memos", "assigned"], queryFn: memoApi.assigned, ...live });
 
   const mine = outgoing.data ?? [];
   const drafts = mine.filter((m) => m.status === "draft");

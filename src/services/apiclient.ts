@@ -31,6 +31,11 @@ api.interceptors.response.use(
   },
 );
 
+/** Записку удалили или закрыли к ней доступ — в отличие от обрыва связи. */
+export function isUnavailable(error: unknown): boolean {
+  return axios.isAxiosError(error) && [403, 404].includes(error.response?.status ?? 0);
+}
+
 /** Достаёт из ответа сервера текст ошибки, пригодный для показа человеку. */
 export function errorText(error: unknown, fallback = "Не удалось выполнить операцию"): string {
   if (axios.isAxiosError(error)) {

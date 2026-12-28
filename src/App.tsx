@@ -1,9 +1,11 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AppLayout } from "@/components/AppLayout";
 import { ProtectedRoute } from "@/components/ProtectedRoute";
 import { Toaster } from "@/components/ui/toaster";
+import { VersionWatcher } from "@/components/VersionWatcher";
+import { queryClient } from "@/lib/queryClient";
 import Admin from "@/pages/Admin";
 import Login from "@/pages/Login";
 import MemoDetail from "@/pages/MemoDetail";
@@ -12,17 +14,6 @@ import NewMemo from "@/pages/NewMemo";
 import NotFound from "@/pages/NotFound";
 import PublicSign from "@/pages/PublicSign";
 import Registry from "@/pages/Registry";
-
-const queryClient = new QueryClient({
-  defaultOptions: {
-    queries: {
-      // Состояние маршрута меняют другие люди, поэтому список и карточка
-      // перечитываются при возврате на вкладку.
-      refetchOnWindowFocus: true,
-      retry: 1,
-    },
-  },
-});
 
 /** Страницы под авторизацией всегда внутри общего макета. */
 function Private({ children, adminOnly = false }: { children: React.ReactNode; adminOnly?: boolean }) {
@@ -51,6 +42,7 @@ export default function App() {
         <Route path="*" element={<NotFound />} />
       </Routes>
       <Toaster />
+      <VersionWatcher />
     </QueryClientProvider>
   );
 }

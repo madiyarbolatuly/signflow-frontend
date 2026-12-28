@@ -25,7 +25,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
 import { MEMOS } from "@/config/api";
-import { errorText } from "@/services/apiclient";
+import { LIVE_MS } from "@/lib/queryClient";
+import { errorText, isUnavailable } from "@/services/apiclient";
 import { downloadFile } from "@/services/download";
 import { MEMO_STATUS_LABEL, memoApi } from "@/services/signflow";
 
@@ -44,6 +45,12 @@ export default function MemoDetail() {
     queryKey: ["memo", memoId],
     queryFn: () => memoApi.detail(memoId),
     enabled: Number.isFinite(memoId),
+    // Пока записку согласуют, её меняют другие люди. Завершённая не меняется.
+    refetchInterval: ({ state }) =>
+      !isUnavailable(state.error) &&
+      ["submitted", "in_review"].includes(state.data?.status ?? "")
+        ? LIVE_MS
+        : false,
   });
 
   const attachments = useQuery({
@@ -100,7 +107,9 @@ export default function MemoDetail() {
     return <Skeleton className="h-64 w-full" />;
   }
 
-  if (memo.isError || !memo.data) {
+  // Обрыв связи при фоновом обновлении не повод убирать открытую записку:
+  // человек её читает или пишет комментарий.
+  if (!memo.data || isUnavailable(memo.error)) {
     return (
       <Card>
         <CardContent className="py-10 text-center text-sm text-muted-foreground">

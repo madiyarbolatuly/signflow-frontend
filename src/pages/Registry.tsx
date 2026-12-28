@@ -22,6 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { LIVE_MS } from "@/lib/queryClient";
 import {
   MEMO_STATUS_LABEL,
   filterRegistry,
@@ -190,7 +191,11 @@ function RegistryCards({ rows }: { rows: RegistryMemo[] }) {
 }
 
 export default function Registry() {
-  const registry = useQuery({ queryKey: ["memos", "registry"], queryFn: memoApi.registry });
+  const registry = useQuery({
+    queryKey: ["memos", "registry"],
+    queryFn: memoApi.registry,
+    refetchInterval: LIVE_MS,
+  });
   const [filter, setFilter] = useState<RegistryFilter>({
     query: "",
     status: "all",
