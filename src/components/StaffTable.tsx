@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Copy, KeyRound, UserCheck, UserX } from "lucide-react";
+import { Copy, KeyRound, Search, UserCheck, UserX } from "lucide-react";
 import { useState } from "react";
 import { Link } from "react-router-dom";
 
@@ -24,6 +24,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import {
   Table,
   TableBody,
@@ -34,6 +35,7 @@ import {
 } from "@/components/ui/table";
 import { useAuth } from "@/context/AuthContext";
 import { useToast } from "@/hooks/use-toast";
+import { matches } from "@/lib/search";
 import { errorText } from "@/services/apiclient";
 import { adminApi, ROLE_LABEL, type StaffMember } from "@/services/signflow";
 
@@ -117,6 +119,7 @@ export function StaffTable() {
   const queryClient = useQueryClient();
   const staff = useQuery({ queryKey: ["staff"], queryFn: adminApi.staff });
 
+  const [query, setQuery] = useState("");
   const [pending, setPending] = useState<Pending | null>(null);
   const [issued, setIssued] = useState<{ person: StaffMember; password: string } | null>(null);
 
@@ -175,8 +178,20 @@ export function StaffTable() {
     );
   }
 
+  const people = (staff.data ?? []).filter((p) => matches(query, p.full_name, p.position, p.email));
+
   return (
     <>
+      <div className="relative mb-3 max-w-md">
+        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Поиск сотрудника"
+          placeholder="Имя, должность или почта"
+          className="pl-9"
+        />
+      </div>
       <Card>
         <CardContent className="p-0">
           <Table>
@@ -189,7 +204,14 @@ export function StaffTable() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {(staff.data ?? []).map((person) => (
+              {staff.data && people.length === 0 && (
+                <TableRow>
+                  <TableCell colSpan={4} className="py-6 text-center text-muted-foreground">
+                    Никого не найдено
+                  </TableCell>
+                </TableRow>
+              )}
+              {people.map((person) => (
                 <TableRow key={person.id}>
                   <TableCell>
                     <div className={person.is_active ? "font-medium" : "font-medium text-muted-foreground"}>

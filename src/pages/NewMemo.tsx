@@ -5,6 +5,7 @@ import { useNavigate } from "react-router-dom";
 
 import { ExecutorPicker } from "@/components/ExecutorPicker";
 import { MemoPaper, type PaperField } from "@/components/MemoPaper";
+import { PersonPicker } from "@/components/PersonPicker";
 import { RouteBuilder } from "@/components/RouteBuilder";
 import { TableField } from "@/components/TableField";
 import { Button } from "@/components/ui/button";
@@ -453,22 +454,13 @@ export default function NewMemo() {
                       onChange={(e) => setValues((p) => ({ ...p, [field.name]: e.target.value }))}
                     />
                   ) : field.type === "employee" ? (
-                    <Select
-                      value={values[field.name] || ""}
-                      onValueChange={(id) => setEmployees({ [field.name]: id })}
-                    >
-                      <SelectTrigger id={field.name}>
-                        <SelectValue placeholder="Выберите ответственного" />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {(directory.data ?? []).map((u) => (
-                          <SelectItem key={u.id} value={u.id}>
-                            {u.full_name}
-                            {u.position ? ` — ${u.position}` : ""}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <PersonPicker
+                      id={field.name}
+                      people={directory.data ?? []}
+                      value={values[field.name]}
+                      onSelect={(id) => setEmployees({ [field.name]: id })}
+                      placeholder="Выберите ответственного"
+                    />
                   ) : field.type === "select" ? (
                     <Select
                       value={values[field.name] || ""}

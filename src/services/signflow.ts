@@ -1,6 +1,7 @@
 // Типы и вызовы API. Бизнес-логика живёт здесь и в хуках, страницы остаются
 // composition-only — соглашение из docs/STYLE_GUIDE.md EDMS.
 import { ADMIN, AUTH, COMPANIES, MEMOS, PUBLIC } from "@/config/api";
+import { matches } from "@/lib/search";
 import { api } from "./apiclient";
 
 // ─── типы ────────────────────────────────────────────────────────────────────
@@ -127,17 +128,18 @@ export interface RegistryFilter {
 
 /** Отбор строк реестра; поиск — по номеру, названию, автору и отделу. */
 export function filterRegistry(rows: RegistryMemo[], f: RegistryFilter): RegistryMemo[] {
-  const words = f.query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return rows.filter((m) => {
     if (f.status !== "all" && m.status !== f.status) return false;
     if (f.company !== "all" && (m.company ?? "none") !== f.company) return false;
     if (f.template !== "all" && (m.template_title ?? "none") !== f.template) return false;
-    if (words.length === 0) return true;
-    const haystack = [m.number, m.title, m.author_name, m.author_department, m.template_title]
-      .filter(Boolean)
-      .join(" ")
-      .toLowerCase();
-    return words.every((w) => haystack.includes(w));
+    return matches(
+      f.query,
+      m.number,
+      m.title,
+      m.author_name,
+      m.author_department,
+      m.template_title,
+    );
   });
 }
 

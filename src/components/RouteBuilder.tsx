@@ -1,6 +1,7 @@
 import { ArrowDown, Plus, Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 
+import { PersonPicker } from "@/components/PersonPicker";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -152,20 +153,18 @@ export function RouteBuilder({
 
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-[220px] flex-1">
-                  <Label className="text-xs text-muted-foreground">Из справочника</Label>
-                  <Select value="" onValueChange={(id) => addFromDirectory(index, id)}>
-                    <SelectTrigger className="h-9">
-                      <SelectValue placeholder="Выбрать сотрудника" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {directory.map((user) => (
-                        <SelectItem key={user.id} value={user.id}>
-                          {user.full_name}
-                          {user.position ? ` — ${user.position}` : ""}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <Label
+                    htmlFor={`signer-user-${index}`}
+                    className="text-xs text-muted-foreground"
+                  >
+                    Из справочника
+                  </Label>
+                  <PersonPicker
+                    id={`signer-user-${index}`}
+                    className="h-9"
+                    people={directory.filter((u) => !level.signers.some((s) => s.user_id === u.id))}
+                    onSelect={(id) => addFromDirectory(index, id)}
+                  />
                 </div>
 
                 <div className="min-w-[220px] flex-1">

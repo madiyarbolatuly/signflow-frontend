@@ -1,16 +1,10 @@
 import { Trash2, UserPlus } from "lucide-react";
 import { useState } from "react";
 
+import { PersonPicker } from "@/components/PersonPicker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import type { SignerSpec, User } from "@/services/signflow";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -89,18 +83,12 @@ export function ExecutorPicker({
           <Label htmlFor="executor-user" className="text-xs text-muted-foreground">
             Из справочника
           </Label>
-          <Select value="" onValueChange={(id) => add({ user_id: id })}>
-            <SelectTrigger id="executor-user" className="h-9">
-              <SelectValue placeholder="Выбрать сотрудника" />
-            </SelectTrigger>
-            <SelectContent>
-              {directory.map((user) => (
-                <SelectItem key={user.id} value={user.id}>
-                  {describe(user)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <PersonPicker
+            id="executor-user"
+            className="h-9"
+            people={directory.filter((u) => !value.some((p) => emailOf(p) === u.email.toLowerCase()))}
+            onSelect={(id) => add({ user_id: id })}
+          />
         </div>
 
         <div className="min-w-[220px] flex-1">
